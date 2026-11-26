@@ -1,0 +1,15 @@
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -477,7 +477,11 @@
+             cache: options.cache.clone(),
+             storage: options.storage.clone(),
+             clock: Default::default(),
+-            context: Default::default(),
++            context: if self.surface.standalone.get() {
++                Default::default()
++            } else {
++                nsh_engine::with_inline_root(Default::default())
++            },
+             pinned: Default::default(),
+             clipboard: None,
+             host: options.host.clone(),

@@ -1,0 +1,7 @@
+{
+  "name": "Gallery Notebook",
+  "id": "local.nsh.gallery-notebook",
+  "entry": "App.tsx",
+  "theme": "../nsh-gallery-ui/theme.json",
+  "capabilities": { "host": ["editor.changed", "photo.selected"] }
+}

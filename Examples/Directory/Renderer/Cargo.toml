@@ -1,0 +1,20 @@
+[package]
+name = "directory-gpui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+[workspace]
+[lib]
+crate-type = ["cdylib"]
+[profile.dev]
+debug = 0
+[dependencies]
+gpui = { package = "gpui-fast", version = "=0.1.19", default-features = false }
+gpui_platform = { package = "gpui-fast-platform", version = "=0.1.19", default-features = false, features = ["runtime_shaders", "font-kit"] }
+nsh-platform-gpui = { version = "=0.7.1", default-features = false, features = ["js", "runtime-shaders"] }
+nsh-engine = "=0.7.1"
+raw-window-handle = "0.6"
+serde_json = "1"
+[patch.crates-io]
+gpui-fast = { path = ".build/gpui-fast" }
+gpui-fast-macos = { path = ".build/gpui-fast-macos" }

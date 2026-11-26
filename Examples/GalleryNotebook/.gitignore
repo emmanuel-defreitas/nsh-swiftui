@@ -1,0 +1,4 @@
+.build/
+.swiftpm/
+Sources/GalleryNotebook/GalleryModule/
+Sources/GalleryNotebook/Labels.json

@@ -1,0 +1,16 @@
+--- a/src/app.rs
++++ b/src/app.rs
+@@ -239,6 +239,13 @@
+ /// Represents an application before it is fully launched. Once your app is
+ /// configured, you'll start the app with `App::run`.
+ impl Application {
++    /// Use the AppKit event loop already owned by a SwiftUI host.
++    pub fn into_hosted(self) -> ApplicationHandle {
++        crate::fast::app_borrow::track_app(&self.0);
++        self.0.borrow_mut().displays_changed();
++        ApplicationHandle { app: self.0 }
++    }
++
+     /// Builds an app with a caller-provided platform implementation.
+     pub fn with_platform(platform: Rc<dyn Platform>) -> Self {
+         Self(App::new_app(

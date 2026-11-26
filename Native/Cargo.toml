@@ -1,0 +1,16 @@
+[package]
+name = "nsh-swift-runtime"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nsh-base = { version = "=0.7.1", default-features = false, features = ["rich-editor"] }
+nsh-engine = "=0.7.1"
+nsh-platform-macos = { version = "=0.7.1", default-features = false, features = ["rich-editor"] }
+serde_json = "1"
