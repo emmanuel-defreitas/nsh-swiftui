@@ -33,6 +33,36 @@ ios: ## Compile the library for the iOS Simulator (needs the iOS platform instal
 clean: ## Remove build products.
 	@rm -rf .build $(DIST_DIR)
 
+# ── Examples ──────────────────────────────────────────────────────────────────
+# Gallery Notebook as a Tuist-generated Xcode project. Its GalleryModule and
+# Labels.json are gitignored build outputs staged by the example's prepare.py.
+
+GALLERY_DIR     := Examples/GalleryNotebook
+GALLERY_DERIVED := $(GALLERY_DIR)/.build/xcode
+GALLERY_APP     := $(GALLERY_DERIVED)/Build/Products/Debug/GalleryNotebook.app
+
+.PHONY: generate gallery-project gallery-build gallery-run gallery-clean
+
+generate: gallery-build ## Generate and build Gallery Notebook, then open the project in Xcode.
+	@open -a Xcode "$(GALLERY_DIR)/GalleryNotebook.xcodeproj"
+
+gallery-project: ## Generate the Gallery Notebook Xcode workspace with Tuist.
+	@test -d $(GALLERY_DIR)/Sources/GalleryNotebook/GalleryModule \
+	  || { echo "Missing GalleryModule: stage it with $(GALLERY_DIR)/prepare.py first." >&2; exit 1; }
+	@cd $(GALLERY_DIR) && tuist generate --no-open
+
+gallery-build: gallery-project ## Build the Gallery Notebook app (Debug) with xcodebuild.
+	@xcodebuild build -workspace $(GALLERY_DIR)/GalleryNotebook.xcworkspace \
+	  -scheme GalleryNotebook -configuration Debug -destination 'platform=macOS,arch=$(shell uname -m)' \
+	  -derivedDataPath $(GALLERY_DERIVED) -quiet
+
+gallery-run: gallery-build ## Build and launch the Gallery Notebook app.
+	@open $(GALLERY_APP)
+
+gallery-clean: ## Remove the generated Gallery Notebook project and its build products.
+	@rm -rf $(GALLERY_DIR)/GalleryNotebook.xcodeproj $(GALLERY_DIR)/GalleryNotebook.xcworkspace \
+	  $(GALLERY_DIR)/Derived $(GALLERY_DERIVED)
+
 # ── Release pipeline ──────────────────────────────────────────────────────────
 # The branch model lives in .github/WORKFLOW.md. Every CI step is one target
 # here, so anything the pipeline does can be reproduced locally.
