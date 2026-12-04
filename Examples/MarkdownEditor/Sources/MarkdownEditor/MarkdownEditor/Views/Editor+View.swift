@@ -7,12 +7,16 @@ struct EditorView: View {
     var body: some View {
         Group {
             if let note = model.activeNote {
-                ZStack(alignment: .top) {
-                    Text(note.modified.formatted(date: .long, time: .shortened))
-                        .font(.caption).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity).padding(.vertical, 8)
-                    editor(note)
-                }
+                editor(note)
+                    .clipped()
+                    .overlay(alignment: .top) {
+                        Rectangle()
+                            .fill(.regularMaterial)
+                            .frame(height: 16)
+                            .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
             } else {
                 ContentUnavailableView(model.search.isEmpty ? "No Note Selected" : "No Matching Note",
                                        systemImage: model.search.isEmpty ? "note.text" : "magnifyingglass")
@@ -20,7 +24,6 @@ struct EditorView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(NotesTheme.canvas.ignoresSafeArea())
-        .ignoresSafeArea(edges: .top)
         .toolbar(id: "notes.editor") { NotesToolbar(model: model) }
         .alert("Notes", isPresented: Binding(get: { model.failure != nil }, set: { if !$0 { model.failure = nil } })) {
             Button("OK") { model.failure = nil }

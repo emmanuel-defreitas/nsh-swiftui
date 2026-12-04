@@ -327,6 +327,15 @@
            style={{ flex: 1 }}
            classes={{
              ...richEditorClasses,
+@@ -1199,7 +1166,7 @@
+               code: "font-mono text-sm bg-muted",
+               ...Object.fromEntries(TEXT_COLORS.map((c) => [`textStyle[color=${c.name}]`, c.class])),
+             },
+-            nodes: { ...richEditorClasses.nodes, horizontalRule: "h-px bg-border my-1", callout: "gap-2 rounded-lg border border-primary/25 bg-primary/10 px-4 py-3", columns: "flex-row gap-6", column: "flex-1 min-w-0 gap-3",
++            nodes: { ...richEditorClasses.nodes, heading: "mb-3", horizontalRule: "h-px bg-border my-1", callout: "gap-2 rounded-lg border border-primary/25 bg-primary/10 px-4 py-3", columns: "flex-row gap-6", column: "flex-1 min-w-0 gap-3",
+               // A toggle leaves room for its arrow; a closed body is not shown.
+               toggle: "gap-1 pl-7", toggleTitle: "leading-relaxed font-medium", toggleBody: "gap-3", "toggleBody[open=false]": "hidden" },
+             selectedNode: "bg-primary/10 rounded-md",
 @@ -1209,6 +1176,7 @@
            bubbleMenuPlacement={open() ? "bottom" : "top"}
            bubbleMenuOffset={6}
