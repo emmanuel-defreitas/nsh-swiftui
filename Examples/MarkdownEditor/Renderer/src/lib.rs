@@ -9,6 +9,9 @@ fn application(
     policy: nsh_engine::Policy,
     caps: &str,
 ) -> nsh_engine::App {
+    if let Some(kind @ ("shapeMenu" | "stickyMenu")) = params.get("kind").and_then(|v| v.as_str()) {
+        return canvas_note::menu_app(kind == "stickyMenu", caps);
+    }
     if params.get("kind").and_then(|v| v.as_str()) == Some("canvas") {
         return canvas_note::app(params, caps);
     }

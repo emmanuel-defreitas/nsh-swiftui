@@ -4,10 +4,12 @@
   "entry": "App.tsx",
   "theme": "../nsh-gallery-ui/theme.json",
   "capabilities": {
+    "network": { "http": [{ "host": "*", "methods": ["GET"] }] },
     "host": [
       "editor.ready",
       "editor.codePane",
-      "editor.canvasFill",
+      "editor.canvasSelection",
+      "editor.canvasTool",
       "editor.saveStatus",
       "editor.inserted",
       "editor.changed",

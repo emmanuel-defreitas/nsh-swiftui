@@ -1,3 +1,4 @@
+import NSHUI
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -9,35 +10,7 @@ struct NotesToolbar: CustomizableToolbarContent {
         if let note = model.activeNote, note.deletedAt == nil {
             if note.type == .canvas {
                 ToolbarItem(id: "canvas.tools", placement: .principal) {
-                    HStack(spacing: 2) {
-                        Button("Rounded Rectangle", systemImage: "rectangle") { model.canvasCommand("shape", value: "rectangle") }
-                        Button("Circle", systemImage: "circle") { model.canvasCommand("shape", value: "circle") }
-                        Button("Diamond", systemImage: "diamond") { model.canvasCommand("shape", value: "diamond") }
-
-                        Menu {
-                            Button("No Border", systemImage: "rectangle.dashed") { model.canvasCommand("border", value: "none") }
-                                .labelStyle(.titleAndIcon)
-                            Button("Thin Border", systemImage: "rectangle") { model.canvasCommand("border", value: "thin") }
-                                .labelStyle(.titleAndIcon)
-                            Button("Thick Border", systemImage: "rectangle.inset.filled") { model.canvasCommand("border", value: "thick") }
-                                .labelStyle(.titleAndIcon)
-                        } label: { Label("Border", systemImage: "lineweight") }
-                            .help("Set the border for the selected shape and new shapes")
-                        if model.canvasFill != nil {
-                            Button("Fill", systemImage: "paintpalette.fill") {
-                                model.canvasCommand("picker", value: "")
-                            }.help("Choose fill color")
-                        }
-                        Divider().frame(height: 16).accessibilityHidden(true)
-                        Button("Add Sticky Note", systemImage: "note.text.badge.plus") {
-                            model.canvasCommand("sticky", value: "")
-                        }.help("Add Sticky Note")
-                        Button("Add Text Annotation", systemImage: "text.bubble") {
-                            model.canvasCommand("text", value: "")
-                        }.help("Add Text Annotation")
-                    }
-                    .labelStyle(.iconOnly)
-                    .buttonBorderShape(.circle)
+                    CanvasTools(model: model)
                     .id(note.id)
                     .disabled(!model.ready || model.busy)
                 }
@@ -149,5 +122,83 @@ private struct CanvasFile: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .json) { Data($0.document.utf8) }
             .suggestedFileName { $0.title + ".json" }
+    }
+}
+
+private struct CanvasTools: View {
+    let model: EditorView.ViewModel
+
+    var body: some View {
+        let selection = model.canvasSelection
+        HStack(spacing: 2) {
+            if let kind = selection.kind {
+                if kind == .text || kind == .sticky {
+                    Button("Edit Text", systemImage: "character.cursor.ibeam") { command("editText") }
+                    Toggle("Bold", systemImage: "bold", isOn: Binding(get: { selection.bold == true },
+                                                                      set: { _ in command("bold") }))
+                    Menu {
+                        ForEach([12, 15, 19, 24, 32], id: \.self) { size in
+                            Toggle(isOn: Binding(get: { selection.fontSize == size },
+                                                 set: { _ in command("fontSize", String(size)) })) {
+                                Label("\(size) pt", systemImage: "textformat.size")
+                            }
+                        }.labelStyle(.titleAndIcon)
+                    } label: { Label("Text Size", systemImage: "textformat.size") }
+                }
+                if kind == .shape {
+                    Menu {
+                        border("No Border", "rectangle.dashed", "none", 0)
+                        border("Thin Border", "rectangle", "thin", 2)
+                        border("Thick Border", "rectangle.inset.filled", "thick", 5)
+                    } label: { Label("Border", systemImage: "lineweight") }
+                }
+                if kind != .stroke {
+                    Button("Fill", systemImage: "paintpalette") { command("picker") }
+                }
+                Divider().frame(height: 16).accessibilityHidden(true)
+                Button("Delete Selection", systemImage: "trash") { command("remove") }
+                Button("Deselect", systemImage: "checkmark") { command("deselect") }
+            } else {
+                CanvasMenuButton(model: model, sticky: false)
+                Button("Text Box", systemImage: "textbox") { command("text") }
+                CanvasMenuButton(model: model, sticky: true)
+            }
+        }
+        .labelStyle(.iconOnly)
+        .buttonBorderShape(.circle)
+    }
+
+    private func command(_ action: String, _ value: String = "") {
+        model.canvasCommand(action, value: value)
+    }
+
+    private func border(_ title: String, _ symbol: String, _ value: String, _ width: Double) -> some View {
+        Toggle(isOn: Binding(get: { model.canvasSelection.border == width }, set: { _ in command("border", value) })) {
+            Label(title, systemImage: symbol)
+        }.labelStyle(.titleAndIcon)
+    }
+}
+
+private struct CanvasMenuButton: View {
+    let model: EditorView.ViewModel
+    let sticky: Bool
+    @State private var session: NSHSession<Editor_Contract>?
+
+    var body: some View {
+        Button(sticky ? "Sticky Note" : "Shape", systemImage: sticky ? "note" : "square.on.circle") {
+            do { session = try model.canvasMenu(sticky: sticky) }
+            catch { model.failure = error.localizedDescription }
+        }
+        .help(sticky ? "Choose a sticky note color" : "Choose a shape")
+        .popover(isPresented: Binding(get: { session != nil }, set: { if !$0 { session = nil } }), arrowEdge: .bottom) {
+            if let session {
+                NSHView(session: session)
+                    .on(Editor_Contract.canvasTool) { tool in
+                        self.session = nil
+                        model.canvasCommand(tool.action, value: tool.value ?? "")
+                    }
+                    .frame(width: 152, height: sticky ? 138 : 202)
+            }
+        }
     }
 }

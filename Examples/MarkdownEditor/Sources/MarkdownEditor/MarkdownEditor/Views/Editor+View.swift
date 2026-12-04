@@ -36,8 +36,8 @@ struct EditorView: View {
             MenuAnchor(model: model)
             NSHView(session: session)
                 .on(Editor_Contract.ready) { if model.editor === session { model.mounted($0) } }
-                .on(Editor_Contract.canvasFill) { fill in
-                    if model.editor === session { model.canvasFill = fill.rgb }
+                .on(Editor_Contract.canvasSelection) { selection in
+                    if model.editor === session { model.canvasSelection = selection }
                 }
                 .on(Editor_Contract.codePane) { pane in
                     if model.editor === session { model.codePaneHeight = pane.height }

@@ -34,7 +34,7 @@ def fetch(item):
 with ThreadPoolExecutor(8) as pool:
     list(pool.map(fetch, files.items()))
 gallery = stage / "examples/gallery"
-for name in ("App.tsx", "Note.ts", "NoteSplit.tsx", "nsh.json", "tsconfig.json"):
+for name in ("App.tsx", "Note.ts", "NoteSplit.tsx", "NoteImage.tsx", "nsh.json", "tsconfig.json"):
     shutil.copyfile(root / "Module" / name, gallery / name)
 subprocess.run(["patch", "-s", "-d", str(gallery), "-p1", "-i", str(root / "Module/host.patch")], check=True)
 out = root / "Sources/MarkdownEditor/GalleryModule"
@@ -52,7 +52,7 @@ build = root / ".build/runtime"
 stamp = build / "inputs.sha256"
 digest = sha256(subprocess.check_output(["rustc", "-vV"]))
 for path in [installer, root.parents[1] / "Native/inline-root.patch", renderer / "Cargo.toml",
-             renderer / "Cargo.lock", *sorted((renderer / "src").glob("*.rs"))]:
+             renderer / "Cargo.lock", renderer / "rich-scroll.patch", *sorted((renderer / "src").glob("*.rs"))]:
     digest.update(path.name.encode() + b"\0" + path.read_bytes())
 if (not (runtime / "libnsh_swift_runtime.dylib").exists() or not stamp.exists()
         or stamp.read_text() != digest.hexdigest()):

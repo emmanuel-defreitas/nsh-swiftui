@@ -1,0 +1,35 @@
+--- a/src/rich_editor/view/mod.rs
++++ b/src/rich_editor/view/mod.rs
+@@ -212,6 +212,8 @@
+         /// The full flow extent in points.
+         content_size: Size<Points>,
+     },
++    /// The vertical offset and scrollable distance of the native document viewport.
++    ViewportScroll { offset: f32, extent: f32 },
+     /// A table moved inside its horizontal viewport. Content overlays may need to reposition.
+     TableScroll,
+     /// The document changed.
+@@ -242,6 +244,11 @@
+
+ #[methods]
+ impl RichEditorApi {
++    /// Scroll the document without moving its selection or changing keyboard focus.
++    pub fn scroll_to_y(&self, y: f32) {
++        self.rv.scroll.scroll_to(Point::new(px(0.), px(y.max(0.))), false);
++    }
++
+     /// Takes the focus.
+     pub fn focus(&self) {
+         self.rv.focus();
+@@ -295,6 +302,11 @@
+ #[component(methods = RichEditorApi)]
+ pub fn RichEditor(props: RichEditorProps, cx: Scope<RichEditorEvent>) -> impl IntoElement {
+     let rv = Rv::new(props, cx);
++    let scroll = rv.scroll;
++    watch_scroll(move || scroll.node(), move |e| cx.emit(RichEditorEvent::ViewportScroll {
++        offset: e.offset.y.0,
++        extent: (e.content_size.height.0 - e.size.height.0).max(0.),
++    }));
+     cx.methods(RichEditorApi { rv: rv.clone() });
+     render::render(rv)
+ }

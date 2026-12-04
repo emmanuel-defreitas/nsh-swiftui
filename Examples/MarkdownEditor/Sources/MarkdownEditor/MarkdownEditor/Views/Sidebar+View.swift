@@ -5,7 +5,9 @@ struct Sidebar: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.controlActiveState) private var windowState
     @FocusState private var listFocused: Bool
-    @State private var addingFolder = false
+    @State private var editingFolder = false
+    @State private var folderToRename: NoteFolder?
+    @State private var folderToDelete: NoteFolder?
     @State private var name = ""
 
     var body: some View {
@@ -13,7 +15,19 @@ struct Sidebar: View {
             Section("On My Mac") {
                 row(.all, "All Notes", "tray.circle.fill")
                 row(.notes, "Notes", "folder.circle.fill")
-                ForEach(model.library.folders) { folder in row(.folder(folder.id), folder.name, "folder.circle.fill") }
+                ForEach(model.library.folders) { folder in
+                    row(.folder(folder.id), folder.name, "folder.circle.fill")
+                        .contextMenu {
+                            Button("Rename", systemImage: "pencil") {
+                                folderToRename = folder
+                                name = folder.name
+                                editingFolder = true
+                            }
+                            .labelStyle(.titleAndIcon)
+                            Button("Delete", systemImage: "trash", role: .destructive) { folderToDelete = folder }
+                                .labelStyle(.titleAndIcon)
+                        }
+                }
                 row(.code, "Code Notes", "chevron.left.forwardslash.chevron.right")
                 row(.canvases, "Canvases", "pencil.circle.fill")
                 row(.trash, "Recently Deleted", "trash.circle.fill")
@@ -26,16 +40,27 @@ struct Sidebar: View {
         .navigationSplitViewColumnWidth(min: 145, ideal: 190, max: 290)
         .toolbar {
             ToolbarItem(id: "folders.new") {
-                Button { name = ""; addingFolder = true } label: { Label("Folder", systemImage: "folder.badge.plus") }
+                Button { folderToRename = nil; name = ""; editingFolder = true } label: { Label("Folder", systemImage: "folder.badge.plus") }
                     .buttonBorderShape(.circle)
                     .help("Add a folder")
             }
         }
-        .alert("Folder", isPresented: $addingFolder) {
+        .alert(folderToRename == nil ? "Folder" : "Rename Folder", isPresented: $editingFolder) {
             TextField("Folder name", text: $name)
             Button("Cancel", role: .cancel) {}
-            Button("Create") { model.addFolder(named: name) }
-                .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button(folderToRename == nil ? "Create" : "Rename") {
+                if let folderToRename { model.renameFolder(folderToRename.id, to: name) }
+                else { model.addFolder(named: name) }
+            }
+            .disabled(model.busy || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .alert("Delete Folder?", isPresented: Binding(get: { folderToDelete != nil },
+                                                     set: { if !$0 { folderToDelete = nil } }),
+               presenting: folderToDelete) { folder in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) { model.deleteFolder(folder.id) }
+        } message: { folder in
+            Text("Notes in “\(folder.name)” will move to Notes.")
         }
     }
 

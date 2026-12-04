@@ -11,6 +11,7 @@ enum Editor_Contract: NSHContract {
         var autoFocus = true
         var consoleVisible = true
         var markdownVisible = true
+        var imagePreviews: [String: ImagePreview]?
     }
     struct FileCommand: Decodable {
         enum Action: String, Decodable { case new, newCode, save }
@@ -19,8 +20,16 @@ enum Editor_Contract: NSHContract {
     static let fileCommand = NSHEvent<Self, FileCommand>("editor.fileCommand")
     struct Empty: Codable {}
     struct CodePane: Decodable { let height: Double }
-    struct CanvasFill: Decodable { let rgb: Int? }
-    static let canvasFill = NSHEvent<Self, CanvasFill>("editor.canvasFill")
+    struct CanvasSelection: Decodable {
+        enum Kind: String, Decodable { case shape, text, sticky, stroke }
+        var kind: Kind?
+        var rgb: Int?
+        var bold: Bool?
+        var fontSize: Int?
+        var border: Double?
+    }
+    static let canvasSelection = NSHEvent<Self, CanvasSelection>("editor.canvasSelection")
+    static let canvasTool = NSHEvent<Self, Edit>("editor.canvasTool")
     struct SaveStatus: Encodable { let message: String }
     static let codePane = NSHEvent<Self, CodePane>("editor.codePane")
     struct Visibility: Encodable { let visible: Bool }
@@ -37,6 +46,7 @@ enum Editor_Contract: NSHContract {
         let id: String
         var imageURL: URL? = nil
         var alt: String? = nil
+        var preview: ImagePreview?
     }
 
     static let ready = NSHEvent<Self, Ready>("editor.ready")

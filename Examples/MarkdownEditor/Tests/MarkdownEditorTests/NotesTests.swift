@@ -75,6 +75,9 @@ final class NotesTests: XCTestCase {
         model.setGroup(.folder(folder.id))
         model.setSearch("find THIS")
         XCTAssertEqual(model.visibleNotes.map(\.id), [code.id])
+        model.renameFolder(folder.id, to: "  Research  ")
+        XCTAssertEqual(model.groupName, "Research")
+        XCTAssertEqual(try NotesLibrary.open(at: file).name(of: folder.id), "Research")
         model.toggleTrash()
         try await waitUntil { !model.busy && !model.hasSelection }
         XCTAssertTrue(model.visibleNotes.isEmpty)
@@ -90,6 +93,16 @@ final class NotesTests: XCTestCase {
         XCTAssertEqual(note.language, .swift)
         XCTAssertEqual(note.folderID, folder.id)
         XCTAssertNil(note.deletedAt)
+        model.setGroup(.folder(folder.id))
+        try await waitUntil { model.ready && !model.busy }
+        model.deleteFolder(folder.id)
+        XCTAssertEqual(model.group, .notes)
+        let afterDeletion = try NotesLibrary.open(at: file)
+        XCTAssertFalse(afterDeletion.folders.contains { $0.id == folder.id })
+        let moved = try XCTUnwrap(afterDeletion.notes.first { $0.id == code.id })
+        XCTAssertNil(moved.folderID)
+        XCTAssertEqual(moved.content?.document, source)
+
     }
 
     @MainActor
@@ -217,6 +230,23 @@ final class NotesTests: XCTestCase {
         let original = try await objects()
         XCTAssertTrue(original.contains { $0["kind"] as? String == "nshlogo" })
         XCTAssertTrue(original.contains { ($0["text"] as? String)?.contains("NSH Canvas component in Rust") == true })
+        for shape in ["square", "circle", "rectangle", "star", "hexagon"] {
+            model.canvasCommand("shape", value: shape)
+            let inserted = try await objects()
+            XCTAssertEqual(inserted.last?["kind"] as? String, shape)
+            try await waitUntil { model.canvasSelection.kind == .shape }
+            model.canvasCommand("remove", value: "")
+            try await waitUntil { model.canvasSelection.kind == nil }
+        }
+        for (color, fill) in [("Green", 0xb6dfaa), ("Blue", 0xa9d9f4), ("Pink", 0xf5b6d0), ("Yellow", 0xffe696)] {
+            model.canvasCommand("stickyColor", value: color)
+            let inserted = try await objects()
+            XCTAssertEqual(inserted.last?["text"] as? String, "")
+            XCTAssertEqual(inserted.last?["fill"] as? Int, fill)
+            try await waitUntil { model.canvasSelection.kind == .sticky }
+            model.canvasCommand("remove", value: "")
+            try await waitUntil { model.canvasSelection.kind == nil }
+        }
         model.canvasCommand("shape", value: "diamond")
         model.canvasCommand("border", value: "thick")
         model.canvasCommand("fill", value: "ed7645")
@@ -224,7 +254,7 @@ final class NotesTests: XCTestCase {
         XCTAssertEqual(shapes.last?["kind"] as? String, "diamond")
         XCTAssertEqual(shapes.last?["border"] as? Int, 5)
         XCTAssertEqual(shapes.last?["fill"] as? Int, 0xed7645)
-        try await waitUntil { model.canvasFill == 0xed7645 }
+        try await waitUntil { model.canvasSelection.rgb == 0xed7645 }
         model.canvasCommand("sticky", value: "Rain on Monday")
         model.format(.undo)
         let undone = try await objects()
@@ -237,6 +267,12 @@ final class NotesTests: XCTestCase {
         let input = try XCTUnwrap(window.firstResponder as? NSTextView)
         input.insertText("A canvas annotation", replacementRange: NSRange(location: NSNotFound, length: 0))
         try await waitUntil { model.activeNote?.content?.document.contains("A canvas annotation") == true }
+        model.canvasCommand("fontSize", value: "24")
+        model.canvasCommand("bold", value: "")
+        try await waitUntil { model.canvasSelection.kind == .text && model.canvasSelection.fontSize == 24 && model.canvasSelection.bold == false }
+        let text = try await objects()
+        XCTAssertEqual(text.last?["text"] as? String, "A canvas annotation")
+        XCTAssertEqual(text.last?["font_size"] as? Int, 24)
         model.duplicate(boardID)
         try await waitUntil { !model.busy }
         let copy = try XCTUnwrap(model.library.notes.first)
@@ -284,6 +320,10 @@ final class NotesTests: XCTestCase {
                                       colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
         try XCTUnwrap(bitmap?.representation(using: .png, properties: [:])).write(to: url)
         try await model.insert(image, imageURL: url)
+        let imageSnapshot = try await model.editor.request(Editor_Contract.save, .init())
+        XCTAssertTrue(imageSnapshot.document.contains("data:image/png;base64,"))
+        XCTAssertNil(ImagePreview.legacyPreviews(in: imageSnapshot.document))
+        try FileManager.default.removeItem(at: url)
         let withImage = try await model.editor.request(Editor_Contract.markdown, .init())
         XCTAssertTrue(withImage.markdown.contains("![Orchard]("))
         XCTAssertTrue(withImage.markdown.contains("Orchard.png"))

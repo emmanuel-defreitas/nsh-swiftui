@@ -19,6 +19,13 @@ cat >> "$build/Cargo.toml" <<'TOML'
 [patch.crates-io]
 nsh-platform-macos = { path = "backend" }
 TOML
+if [[ -f "$crate/rich-scroll.patch" ]]; then
+    base="$(dirname "$original")/nsh-base-0.7.1"
+    if [[ ! -d "$build/base" ]]; then cp -R "$base" "$build/base"; fi
+    cp "$base/src/rich_editor/view/mod.rs" "$build/base/src/rich_editor/view/mod.rs"
+    patch -s -d "$build/base" -p1 < "$crate/rich-scroll.patch"
+    echo 'nsh-base = { path = "base" }' >> "$build/Cargo.toml"
+fi
 export MACOSX_DEPLOYMENT_TARGET=14.0
 cargo build --offline --manifest-path "$build/Cargo.toml" --release
 product="${CARGO_TARGET_DIR:-$build/target}/release/libnsh_swift_runtime.dylib"

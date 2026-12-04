@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 type Drawing = Vec<Item>;
+const STICKIES: [(&str, u32); 4] = [
+    ("Green", 0xb6dfaa), ("Blue", 0xa9d9f4), ("Pink", 0xf5b6d0), ("Yellow", 0xffe696),
+];
 
 /// A bare array of points is the original freehand document format.
 #[derive(Clone, PartialEq, Deserialize, Serialize)]
@@ -35,13 +38,20 @@ struct Object {
     #[serde(default)]
     text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    bold: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    font_size: Option<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     href: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Kind {
+    Square,
     Rectangle,
+    Star,
+    Hexagon,
     Circle,
     Diamond,
     NshLogo,
@@ -80,6 +90,20 @@ impl Object {
                     Radians(std::f32::consts::TAU),
                     false,
                 ),
+                Kind::Star | Kind::Hexagon => {
+                    let star = self.kind == Kind::Star;
+                    let count = if star { 10 } else { 6 };
+                    for i in 0..count {
+                        let angle = std::f32::consts::TAU * i as f32 / count as f32
+                            - if star { std::f32::consts::FRAC_PI_2 } else { 0. };
+                        let radius = if star && i % 2 == 1 { 0.45 } else { 1. };
+                        let px = x + w * (1. + radius * angle.cos()) / 2.;
+                        let py = y + h * (1. + radius * angle.sin()) / 2.;
+                        p = if i == 0 { p.move_to(px, py) } else { p.line_to(px, py) };
+                    }
+                    p.close_path()
+                }
+                Kind::Square => p.rect(bounds),
                 Kind::Diamond => p
                     .move_to(x + w / 2., y)
                     .line_to(x + w, y + h / 2.)
@@ -100,13 +124,11 @@ impl Object {
             return p;
         }
         let ink = self.ink();
-        p = p.fill_color(rgb(ink)).font(if self.kind == Kind::Text {
-            "bold 19px Helvetica"
-        } else {
-            "15px Helvetica"
-        });
+        let size = self.text_size();
+        let weight = if self.is_bold() { "bold " } else { "" };
+        p = p.fill_color(rgb(ink)).font(&format!("{weight}{size}px Helvetica"));
         for (i, line) in self.text.lines().enumerate() {
-            let baseline = y + 23. + i as f32 * 20.;
+            let baseline = y + 4. + size + i as f32 * (size + 4.);
             if baseline > y + h {
                 break;
             }
@@ -154,6 +176,12 @@ impl Object {
             .fill()
             .restore()
     }
+
+    fn text_size(&self) -> f32 {
+        self.font_size.unwrap_or(if self.kind == Kind::Text { 19 } else { 15 }) as f32
+    }
+
+    fn is_bold(&self) -> bool { self.bold.unwrap_or(self.kind == Kind::Text) }
 
     fn ink(&self) -> u32 {
         let light = if self.kind == Kind::Text && !self.text_background {
@@ -328,6 +356,7 @@ fn snapshot(items: &Drawing) -> Value {
 
 #[derive(Clone, PartialEq)]
 enum Gesture {
+    StartInk([f32; 2]),
     Ink,
     Transform {
         index: usize,
@@ -374,7 +403,16 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
             _ => None,
         })
     });
-    effect(move || host_post("editor.canvasFill", json!({"rgb":fill_state.get()})));
+    let selection_state = computed(move || selected.get().and_then(|i| items.with(|doc| {
+        Some(match doc.get(i)? {
+            Item::Stroke(_) => json!({"kind":"stroke"}),
+            Item::Object(o) => json!({
+                "kind": match o.kind { Kind::Text => "text", Kind::Sticky => "sticky", _ => "shape" },
+                "rgb": o.fill, "bold": o.is_bold(), "fontSize": o.text_size() as u8, "border": o.border
+            }),
+        })
+    })));
+    effect(move || host_post("editor.canvasSelection", selection_state.get().unwrap_or_else(|| json!({}))));
     let picker_open = signal(false);
     let apply_fill = move |color: u32| {
         if let Some(index) = selected.get() {
@@ -456,8 +494,40 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                     finish();
                 }
             }
-            "shape" | "sticky" | "text" => {
+            "deselect" => selected.set(None),
+            "remove" => {
+                if let Some(i) = selected.get() {
+                    before.set(Some(items.get()));
+                    selected.set(None);
+                    items.update(|doc| { doc.remove(i); });
+                    finish();
+                }
+            }
+            "editText" | "bold" | "fontSize" => {
+                let Some(i) = selected.get() else { return };
+                if !items.with(|doc| matches!(doc.get(i), Some(Item::Object(o)) if matches!(o.kind, Kind::Sticky | Kind::Text))) { return }
+                if action == "editText" {
+                    editing.set(Some(i));
+                    return;
+                }
+                before.set(Some(items.get()));
+                items.update(|doc| {
+                    if let Item::Object(o) = &mut doc[i] {
+                        if action == "bold" { o.bold = Some(!o.is_bold()); }
+                        else if let Ok(n @ 10..=64) = value.parse() { o.font_size = Some(n); }
+                    }
+                });
+                finish();
+            }
+            "shape" | "sticky" | "stickyColor" | "text" => {
                 let (kind, w, h, fill) = match (action, value) {
+                    ("shape", "square") => (Kind::Square, 96., 96., 0x74c5eb),
+                    ("shape", "star") => (Kind::Star, 110., 110., 0xffd880),
+                    ("shape", "hexagon") => (Kind::Hexagon, 116., 100., 0xceb7f4),
+                    ("stickyColor", color) => {
+                        let Some((_, fill)) = STICKIES.iter().find(|(name, _)| *name == color) else { return };
+                        (Kind::Sticky, 172., 112., *fill)
+                    }
                     ("shape", "rectangle") => (Kind::Rectangle, 146., 92., 0x74c5eb),
                     ("shape", "circle") => (Kind::Circle, 98., 98., 0xb6d987),
                     ("shape", "diamond") => (Kind::Diamond, 120., 90., 0xceb7f4),
@@ -469,7 +539,7 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                 let [width, height] = size.get();
                 let x = ((width - w) / 2. + shift).clamp(4., (width - w - 8.).max(4.));
                 let y = ((height - h) / 2. + shift).clamp(4., (height - h - 8.).max(4.));
-                let text = if action == "shape" {
+                let text = if action == "shape" || action == "stickyColor" {
                     String::new()
                 } else {
                     value.to_owned()
@@ -484,6 +554,8 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                         height: h,
                         fill,
                         border: border.get(),
+                        bold: None,
+                        font_size: None,
                         text_background: false,
                         text,
                         href: None,
@@ -492,7 +564,7 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                 let index = items.get().len() - 1;
                 selected.set(Some(index));
                 finish();
-                if matches!(kind, Kind::Sticky | Kind::Text) && value.is_empty() {
+                if matches!(kind, Kind::Sticky | Kind::Text) && (value.is_empty() || action == "stickyColor") {
                     editing.set(Some(index));
                 }
             }
@@ -568,6 +640,7 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
             let hit =
                 handle.or_else(|| doc.iter().rposition(|item| item.hit(at)).map(|i| (i, None)));
             before.set(Some(doc.clone()));
+            let was_selected = selected.get().is_some();
             selected.set(hit.map(|(i, _)| i));
             if let Some((index, corner)) = hit {
                 if let Some(frame) = doc[index].frame() {
@@ -578,6 +651,8 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                         corner,
                     }));
                 }
+            } else if was_selected {
+                gesture.set(Some(Gesture::StartInk(at)));
             } else {
                 gesture.set(Some(Gesture::Ink));
                 items.update(|doc| doc.push(Item::Stroke(vec![at])));
@@ -608,6 +683,12 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                             doc[index].transform(original, frame, to);
                         }
                     });
+                }
+                Some(Gesture::StartInk(start)) => {
+                    if (x - start[0]).hypot(y - start[1]) > 2. {
+                        doc.push(Item::Stroke(vec![start, [x, y]]));
+                        gesture.set(Some(Gesture::Ink));
+                    }
                 }
                 Some(Gesture::Ink) => {
                     if let Some(Item::Stroke(line)) = doc.last_mut() {
@@ -662,7 +743,8 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                     .border(px(0.))
                     .bg(AdaptiveColor::TRANSPARENT)
                     .text_color(rgb(o.ink()))
-                    .text_size(px(if o.kind == Kind::Text { 19. } else { 15. }))
+                    .text_size(px(o.text_size()))
+                    .font_weight(if o.is_bold() { FontWeight::BOLD } else { FontWeight::NORMAL })
                     .label("Canvas text")
                     .multiline(true)
                     .auto_focus(true)
@@ -748,4 +830,44 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
             size.set([frame.size.width.0, frame.size.height.0]);
             host_post("editor.codePane", json!({"height": frame.size.height.0}));
         })
+}
+
+#[derive(Clone, PartialEq, Props)]
+struct ToolMenuProps { sticky: bool }
+
+pub fn menu_app(sticky: bool, caps: &str) -> nsh_engine::App {
+    nsh_engine::App::Rust(Root::new::<ToolMenu>(move || ToolMenuProps { sticky }).capabilities_json(caps))
+}
+
+#[component]
+fn ToolMenu(props: ToolMenuProps) -> impl IntoElement {
+    let mut list = view().size_full().p_1();
+    let shapes = [
+        ("Square", Kind::Square), ("Circle", Kind::Circle), ("Rectangle", Kind::Rectangle),
+        ("Star", Kind::Star), ("Hexagon", Kind::Hexagon), ("Diamond", Kind::Diamond),
+    ];
+    let row = |name: &'static str, kind: Kind, fill: u32| {
+        let action = if props.sticky { "stickyColor" } else { "shape" };
+        let wide = matches!(kind, Kind::Rectangle | Kind::Sticky);
+        let preview = Object {
+            kind, x: if wide { 2. } else { 5. }, y: if wide { 6. } else { 3. },
+            width: if wide { 24. } else { 18. }, height: if wide { 14. } else { 18. },
+            fill, border: 1., text_background: false, text: String::new(),
+            href: None, bold: None, font_size: None,
+        };
+        nsh_base::button().accessibility_label(name)
+            .app_class("flex-row items-center gap-2 px-2 h-8 rounded-md hover:bg-primary/15 focus-visible:bg-primary/15")
+            .child(canvas(move || preview.paint(Painter::new(), false)).w(px(28.)).h(px(24.)))
+            .child(text(name).app_class("text-sm text-[#17201c] dark:text-[#f2f2f3]"))
+            .on_press(move || {
+                let value = if action == "shape" { name.to_lowercase() } else { name.to_owned() };
+                host_post("editor.canvasTool", json!({"action":action,"value":value}));
+            })
+    };
+    if props.sticky {
+        for (name, fill) in STICKIES { list = list.child(row(name, Kind::Sticky, fill)); }
+    } else {
+        for (name, kind) in shapes { list = list.child(row(name, kind, 0x96baaa)); }
+    }
+    list
 }

@@ -10,7 +10,7 @@ extension EditorView {
         private let file: URL
         private(set) var library: NotesLibrary
         private(set) var editor: NSHSession<Editor_Contract>
-        var canvasFill: Int?
+        var canvasSelection = Editor_Contract.CanvasSelection()
         var codePaneHeight: CGFloat = 0
         private(set) var consoleVisible = true
         private(set) var markdownVisible = true
@@ -49,7 +49,8 @@ extension EditorView {
             busy = true
             defer { busy = false; reconcile() }
             _ = try await editor.request(Editor_Contract.insert, .init(id: component.id, imageURL: imageURL,
-                                                                    alt: imageURL?.deletingPathExtension().lastPathComponent))
+                                                                    alt: imageURL?.deletingPathExtension().lastPathComponent,
+                                                                    preview: try imageURL.map(ImagePreview.init(file:))))
         }
 
         private func writeLibrary(_ next: NotesLibrary) throws {
@@ -153,6 +154,25 @@ extension EditorView {
             if persist(next) { setGroup(.folder(folder.id)) }
         }
 
+        func renameFolder(_ id: UUID, to name: String) {
+            let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !busy, !name.isEmpty, let index = library.folders.firstIndex(where: { $0.id == id }) else { return }
+            var next = library
+            next.folders[index].name = name
+            persist(next)
+        }
+
+        func deleteFolder(_ id: UUID) {
+            guard !busy, library.folders.contains(where: { $0.id == id }) else { return }
+            var next = library
+            next.folders.removeAll { $0.id == id }
+            for index in next.notes.indices where next.notes[index].folderID == id {
+                next.notes[index].folderID = nil
+            }
+            guard persist(next) else { return }
+            if group == .folder(id) { setGroup(.notes) }
+        }
+
         func move(_ id: UUID? = nil, to folder: UUID?) { editNote(id) { $0.folderID = folder } }
 
         func toggleTrash(_ id: UUID? = nil) { editNote(id) { $0.deletedAt = $0.deletedAt == nil ? Date() : nil } }
@@ -183,6 +203,10 @@ extension EditorView {
                 return
             }
             if editNote(note.id, { $0.language = language }) { send(.init(action: "language", value: language.rawValue)) }
+        }
+
+        func canvasMenu(sticky: Bool) throws -> NSHSession<Editor_Contract> {
+            try bundle.makeSession(arguments: .init(kind: sticky ? "stickyMenu" : "shapeMenu"))
         }
 
         func canvasCommand(_ action: String, value: String) {
@@ -316,7 +340,7 @@ extension EditorView {
                         arguments.markdownVisible = markdownVisible
                         let session = try bundle.makeSession(arguments: arguments)
                         try writeLibrary(updated)
-                        canvasFill = nil
+                        canvasSelection = .init()
                         codePaneHeight = 0
                         selection = nil
                         components = []

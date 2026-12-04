@@ -17,8 +17,6 @@ struct SelectionBar: View {
                     ForEach(TextColor.allCases) { color in
                         Label(label(color.rawValue), systemImage: "circle.fill").tint(color.swatch).tag(TextColor?.some(color))
                     }
-                    Divider()
-                    Label(label("default"), systemImage: "circle").tag(TextColor?.none)
                 }
                 .pickerStyle(.palette)
                 .labelStyle(.titleAndIcon)
@@ -28,6 +26,7 @@ struct SelectionBar: View {
             .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
             .accessibilityLabel(label("color")).help(label("color"))
             .disabled(!model.allows("color"))
+
         }
         .padding(3)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 9, style: .continuous))

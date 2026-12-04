@@ -94,7 +94,7 @@ struct Note: Codable, Identifiable {
 
     var arguments: Editor_Contract.Arguments {
         .init(document: content?.document, cursor: content?.cursor, kind: type == .note ? "rich" : type.rawValue,
-              language: language?.rawValue, readOnly: deletedAt != nil)
+              language: language?.rawValue, readOnly: deletedAt != nil, imagePreviews: type == .note ? ImagePreview.legacyPreviews(in: content?.document) : nil)
     }
 }
 
