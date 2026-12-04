@@ -1,20 +1,12 @@
-# Manual (and daily) promotion: open a PR from `dev` into `next`.
-#
-# The version is estimated from line-count churn between `next` and `dev`
-# unless the dispatcher overrides it. The PR auto-merges once `guard` and
-# `check` pass; pushing `next` then cuts `release/vX.Y.Z` (see next.yml).
-#
-# The user also just pushes `dev` into `next` by opening that PR by hand —
-# this workflow only saves the typing.
 name: Promote to next
 
 on:
   schedule:
-    - cron: "0 22 * * *" # 22:00 UTC daily
+    - cron: "0 22 * * *"
   workflow_dispatch:
     inputs:
       bump:
-        description: Bump for the release that will be cut from next (auto = from line count)
+        description: Bump for the release that will be cut from next (auto = from Conventional Commits since the last tag)
         default: auto
         type: choice
         options: [auto, major, minor, patch]
@@ -28,6 +20,7 @@ permissions:
 
 jobs:
   promote:
+    if: vars.RELEASE_AUTOMATION == 'true'
     name: promote
     runs-on: ubuntu-latest
     steps:
@@ -50,8 +43,8 @@ jobs:
           BUMP_INPUT: ${{ inputs.bump || 'auto' }}
         run: |
           set -eu
-          git config user.name  "metabook-automation[bot]"
-          git config user.email "metabook-automation[bot]@users.noreply.github.com"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           make bootstrap-lanes
           git fetch --quiet --force origin \
@@ -59,18 +52,20 @@ jobs:
             +refs/heads/next:refs/remotes/origin/next \
             +refs/heads/main:refs/remotes/origin/main
 
-          info="$(make -s --no-print-directory churn-info FROM=origin/next TO=origin/dev)"
-          auto_bump="$(printf '%s\n' "$info" | awk '{print $1}')"
-          churn="$(printf '%s\n' "$info" | awk '{print $4}')"
-          if [ "$BUMP_INPUT" = auto ]; then bump="$auto_bump"; else bump="$BUMP_INPUT"; fi
-          version="$(make -s --no-print-directory next-version BUMP="$bump")"
+          auto_bump="$(.github/scripts/semver.sh bump origin/dev)"
+          if [ "$auto_bump" = none ]; then auto_bump="patch"; fi
+          if [ "$BUMP_INPUT" = auto ]; then
+            bump="$auto_bump"
+          else
+            bump="$BUMP_INPUT"
+          fi
+          version="$(.github/scripts/semver.sh next "$bump" origin/dev)"
 
           {
             echo "### Promote"
             echo
-            echo "- bump: \`$bump\` (input \`$BUMP_INPUT\`, auto \`$auto_bump\`)"
-            echo "- churn: $churn lines"
+            echo "- bump: \`$bump\` (input \`$BUMP_INPUT\`, from commits \`$auto_bump\`)"
             echo "- version: v$version"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          make promote-pr VERSION="$version" BUMP="$bump" CHURN="$churn"
+          make promote-pr VERSION="$version" BUMP="$bump"

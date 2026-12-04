@@ -1,104 +1,67 @@
-# Ships a tagged version: builds the source archive, attaches it to the
-# GitHub Release, and notifies the Swift Package Index.
-#
-# Tag-driven. The version was chosen when next.yml cut release/vX.Y.Z and
-# wrote X.Y.Z into VERSION; release.yml turned that into the tag.
-#
-# Swift Package Index ingests new tags on its own once the package is listed.
-# Listing is a one-time PR to SwiftPackageIndex/PackageList — the job checks
-# whether that has happened and says so in the summary if not.
-name: Publish
+name: Publish Swift package
 
 on:
-  push:
-    tags:
-      - "v[0-9]+.[0-9]+.[0-9]+"
-      - "v[0-9]+.[0-9]+.[0-9]+-*"
+  release:
+    types: [published]
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing vX.Y.Z tag to (re)publish assets for
+        description: Existing release tag (vX.Y.Z) to rebuild
         required: true
         type: string
 
 permissions:
   contents: read
 
+env:
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+
 jobs:
   build:
-    name: Build source archive
     runs-on: macos-26
-    outputs:
-      tag: ${{ steps.meta.outputs.tag }}
     steps:
+      - name: Validate stable tag name
+        run: '[[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
       - uses: ./.github/actions/setup
-
-      - id: meta
-        env:
-          INPUT_TAG: ${{ inputs.tag }}
-          REF_NAME: ${{ github.ref_name }}
-        run: echo "tag=${INPUT_TAG:-$REF_NAME}" >> "$GITHUB_OUTPUT"
-
-      - name: Verify VERSION matches the tag
-        env:
-          TAG: ${{ steps.meta.outputs.tag }}
+      - name: Test, build and archive the tagged sources
         run: |
-          set -eu
-          want="v$(make -s --no-print-directory pkg-version)"
-          [ "$want" = "$TAG" ] || { echo "::error::VERSION is $want but the tag is $TAG"; exit 1; }
-
-      - run: make pack
-
+          test "v$(cat VERSION)" = "$TAG"
+          make ci pack
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: nsh-swiftui-${{ steps.meta.outputs.tag }}
+          name: release-assets
           path: dist/
           if-no-files-found: error
 
   publish:
-    name: Attach to release and notify Swift Package Index
-    needs: [ build ]
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v5
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: nsh-swiftui-${{ needs.build.outputs.tag }}
+          name: release-assets
           path: dist
-
-      - name: Attach the source archive to the GitHub Release
+      - name: Attach sources and checksum to the existing release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ needs.build.outputs.tag }}
         run: gh release upload "$TAG" dist/* --clobber
 
-      - name: Notify Swift Package Index
+      - name: Report Swift Package Index listing
         env:
           REPO: ${{ github.repository }}
-          TAG: ${{ needs.build.outputs.tag }}
         run: |
-          set -eu
-          listed="$(curl -fsSL https://raw.githubusercontent.com/SwiftPackageIndex/PackageList/main/packages.json \
-            | tr -d '\r' | grep -ic "github.com/$REPO.git" || true)"
-          if [ "$listed" -gt 0 ]; then
-            # SPI polls GitHub for new tags; a fetch of the package page nudges it.
-            curl -fsS -o /dev/null "https://swiftpackageindex.com/$REPO" || true
-            {
-              echo "### Swift Package Index"
-              echo
-              echo "Listed. $TAG will appear at https://swiftpackageindex.com/$REPO once ingested."
-            } >> "$GITHUB_STEP_SUMMARY"
+          list="$RUNNER_TEMP/spi-packages.json"
+          if ! curl -fsSL --retry 2 https://raw.githubusercontent.com/SwiftPackageIndex/PackageList/main/packages.json -o "$list" || ! jq -e 'type == "array"' "$list" >/dev/null; then
+            echo "Could not verify Swift Package Index membership." >> "$GITHUB_STEP_SUMMARY"
+          elif jq -e --arg url "https://github.com/$REPO.git" 'map(ascii_downcase) | index($url | ascii_downcase) != null' "$list" >/dev/null; then
+            echo "Swift Package Index will discover $TAG at https://swiftpackageindex.com/$REPO." >> "$GITHUB_STEP_SUMMARY"
           else
-            {
-              echo "### Swift Package Index"
-              echo
-              echo "**Not listed yet.** Submit once at https://swiftpackageindex.com/add-a-package"
-              echo "(adds \`https://github.com/$REPO.git\` to SwiftPackageIndex/PackageList)."
-              echo "Every later tag is picked up automatically."
-            } >> "$GITHUB_STEP_SUMMARY"
+            echo "Submit https://github.com/$REPO.git once at https://swiftpackageindex.com/add-a-package." >> "$GITHUB_STEP_SUMMARY"
           fi

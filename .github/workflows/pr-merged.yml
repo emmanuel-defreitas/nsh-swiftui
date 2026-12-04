@@ -1,13 +1,3 @@
-# The release branch was cut or refreshed from `next`. Keep its draft PR
-# into main up to date.
-#
-# Triggered by `push`, not `pull_request: [closed]`: for a stacked PR GitHub
-# matches `on.pull_request.branches` against the stack's ultimate base, so a
-# `release/v*` filter would never fire. A push filter matches the ref that
-# actually moved.
-#
-# Runs as the automation App: a PR opened with GITHUB_TOKEN cannot trigger
-# further workflows, and guard/check/package are required on main.
 name: Release branch updated
 
 on:
@@ -25,7 +15,7 @@ permissions:
 jobs:
   wrapup:
     name: wrapup
-    if: ${{ !github.event.deleted }}
+    if: ${{ vars.RELEASE_AUTOMATION == 'true' && !github.event.deleted }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/create-github-app-token@bcd2ba49218906704ab6c1aa796996da409d3eb1 # v3
@@ -39,7 +29,7 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
 
-      - name: Open or refresh the draft release PR
+      - name: Open or refresh the release PR
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           GH_REPO: ${{ github.repository }}

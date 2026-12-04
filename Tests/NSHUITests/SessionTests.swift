@@ -14,8 +14,7 @@ private enum Metrics: NSHContract {
     static let current = NSHRequest<Metrics, Empty, Selection>("metric.current", reply: "metric.current.reply")
 }
 private func dashboard() throws -> NSHBundle<Metrics> {
-    let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-    return try NSHBundle(directory: root.appendingPathComponent("Examples/Dashboard/Sources/Dashboard/DashboardModule"))
+    try NSHBundle(resource: "DashboardModule", in: .module)
 }
 
 final class SessionTests: XCTestCase {
