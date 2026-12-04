@@ -1,4 +1,7 @@
-use nsh_base::input;
+use nsh_base::{
+    ColorChannel, ColorPickerEvent, ColorSpace, color_area, color_field, color_picker,
+    color_slider, input,
+};
 use nsh_core::{
     canvas::{LineCap, LineJoin},
     element::Root,
@@ -31,6 +34,8 @@ struct Object {
     text_background: bool,
     #[serde(default)]
     text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    href: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Deserialize, Serialize)]
@@ -370,6 +375,20 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
         })
     });
     effect(move || host_post("editor.canvasFill", json!({"rgb":fill_state.get()})));
+    let picker_open = signal(false);
+    let apply_fill = move |color: u32| {
+        if let Some(index) = selected.get() {
+            if before.with(Option::is_none) {
+                before.set(Some(items.get()));
+            }
+            items.update(|doc| {
+                if let Some(Item::Object(o)) = doc.get_mut(index) {
+                    o.fill = color;
+                    o.text_background = o.kind == Kind::Text;
+                }
+            });
+        }
+    };
     on_host_event("editor.save", move |request| {
         let mut value = snapshot(&items.get());
         if invalid {
@@ -389,6 +408,9 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
         finish();
         let action = request["action"].as_str().unwrap_or("");
         let value = request["value"].as_str().unwrap_or("");
+        if action != "picker" {
+            picker_open.set(false);
+        }
         match action {
             "undo" | "redo" => {
                 let (from, to) = if action == "undo" {
@@ -412,17 +434,10 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                 else {
                     return;
                 };
-                if let Some(index) = selected.get() {
-                    before.set(Some(items.get()));
-                    items.update(|doc| {
-                        if let Some(Item::Object(o)) = doc.get_mut(index) {
-                            o.fill = color;
-                            o.text_background = o.kind == Kind::Text;
-                        }
-                    });
-                    finish();
-                }
+                apply_fill(color);
+                finish();
             }
+            "picker" => picker_open.set(fill_state.get().is_some() && !picker_open.get()),
             "border" => {
                 let width = match value {
                     "none" => 0.,
@@ -471,6 +486,7 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                         border: border.get(),
                         text_background: false,
                         text,
+                        href: None,
                     }))
                 });
                 let index = items.get().len() - 1;
@@ -537,6 +553,7 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                 return;
             }
             let at = [e.location.x.0, e.location.y.0];
+            picker_open.set(false);
             editing.set(None);
             finish();
             let doc = items.get();
@@ -601,15 +618,21 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
             });
         })
         .on_press_down(move |e: &PressEvent| {
-            if !editable || e.clicks != 2 {
+            if e.clicks != 2 {
                 return;
             }
             let at = [e.position.x.0, e.position.y.0];
             let index = items.get().iter().rposition(|item| item.hit(at));
             if let Some(i) = index
                 && let Some(Item::Object(o)) = items.get().get(i)
-                && matches!(o.kind, Kind::Sticky | Kind::Text)
             {
+                if let Some(href) = &o.href {
+                    host_post("editor.openLink", json!({"href": href}));
+                    return;
+                }
+                if !editable || !matches!(o.kind, Kind::Sticky | Kind::Text) {
+                    return;
+                }
                 finish();
                 selected.set(Some(i));
                 editing.set(Some(i));
@@ -671,6 +694,54 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                             finish();
                         }
                     })
+            },
+        ))
+        .child(when(
+            move || picker_open.get() && fill_state.get().is_some(),
+            move || {
+                view()
+                    .absolute()
+                    .top(px(10.))
+                    .right(px(14.))
+                    .p_3()
+                    .app_class("rounded-xl border border-[#bbc0c8] bg-[#f6f6f9] dark:border-[#4a4e58] dark:bg-[#292d34]")
+                    .child(
+                        color_picker()
+                            .value(move || fill_state.get().map(|n| rgb(n).to_hsla()))
+                            .on_change(move |event: &ColorPickerEvent| {
+                                if let ColorPickerEvent::Change(color, _) = event {
+                                    apply_fill(u32::from(nsh_core::color::Rgba::from(*color)) >> 8);
+                                }
+                            })
+                            .on_change_end(move |_: &ColorPickerEvent| finish())
+                            .child(
+                                color_area()
+                                    .accessibility_label("Saturation and brightness")
+                                    .w(px(212.))
+                                    .h(px(104.))
+                                    .thumb_class("rounded-full border-2 border-white bg-[#394352]")
+                                    .thumb_style(|s| s.size(px(12.))),
+                            )
+                            .child(
+                                color_slider()
+                                    .color_space(ColorSpace::Hsb)
+                                    .channel(ColorChannel::Hue)
+                                    .accessibility_label("Hue")
+                                    .w(px(212.))
+                                    .h(px(24.))
+                                    .justify_center()
+                                    .track_style(|s| s.h(px(10.)))
+                                    .thumb_class("rounded-full border-2 border-white bg-[#394352]")
+                                    .thumb_style(|s| s.size(px(12.))),
+                            )
+                            .child(
+                                color_field()
+                                    .accessibility_label("Hex color")
+                                    .app_class("rounded-md px-2 font-mono text-[#101319] bg-white dark:text-[#eeeff1] dark:bg-[#191c21]")
+                                    .w(px(212.))
+                                    .h(px(28.)),
+                            ),
+                    )
             },
         ))
         .on_layout(move |frame: &Bounds<Points>| {

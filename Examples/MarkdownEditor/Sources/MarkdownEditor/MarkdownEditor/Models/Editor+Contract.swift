@@ -9,6 +9,7 @@ enum Editor_Contract: NSHContract {
         var readOnly = false
         var autoFocus = true
         var consoleVisible = true
+        var markdownVisible = true
     }
     struct FileCommand: Decodable {
         enum Action: String, Decodable { case new, newCode, save }
@@ -21,6 +22,9 @@ enum Editor_Contract: NSHContract {
     static let canvasFill = NSHEvent<Self, CanvasFill>("editor.canvasFill")
     struct SaveStatus: Encodable { let message: String }
     static let codePane = NSHEvent<Self, CodePane>("editor.codePane")
+    struct Visibility: Encodable { let visible: Bool }
+    static let markdownVisible = NSHCommand<Self, Visibility>("editor.markdownVisible")
+    static let output = NSHCommand<Self, SaveStatus>("editor.output")
     static let saveStatus = NSHCommand<Self, SaveStatus>("editor.saveStatus")
     struct OpenLink: Decodable { let href: String }
     static let openLink = NSHEvent<Self, OpenLink>("editor.openLink")

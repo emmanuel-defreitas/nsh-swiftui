@@ -40,6 +40,7 @@ let project = Project(
                 .folderReference(path: "Sources/MarkdownEditor/NotesRuntime"),
                 .folderReference(path: "Sources/MarkdownEditor/Samples"),
                 "Sources/MarkdownEditor/Labels.json",
+                "Sources/MarkdownEditor/run-note.py",
                 "Sources/MarkdownEditor/Notes.xcassets",
                 "Sources/MarkdownEditor/Reicon-LICENSE.txt",
             ],

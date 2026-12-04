@@ -1,32 +1,145 @@
 [
   {
     "kind": "nshlogo",
-    "x": 26,
-    "y": 14,
-    "width": 168,
-    "height": 168,
+    "x": 16,
+    "y": 8,
+    "width": 110,
+    "height": 110,
     "fill": 11130431,
-    "border": 2.5,
+    "border": 0,
     "text": ""
   },
   {
     "kind": "text",
-    "x": 38,
-    "y": 185,
-    "width": 320,
-    "height": 42,
+    "x": 124,
+    "y": 22,
+    "width": 330,
+    "height": 36,
     "fill": 0,
     "border": 0,
-    "text": "NSH Canvas"
+    "text": "NSH Canvas Guide"
+  },
+  {
+    "kind": "rectangle",
+    "x": 132,
+    "y": 64,
+    "width": 300,
+    "height": 39,
+    "fill": 13169261,
+    "border": 0,
+    "text": "Native Shell  /  Component reference"
   },
   {
     "kind": "text",
-    "x": 38,
-    "y": 235,
-    "width": 320,
-    "height": 72,
+    "x": 16,
+    "y": 127,
+    "width": 472,
+    "height": 66,
     "fill": 0,
     "border": 0,
-    "text": "This is the Canvas component\nfrom the NSH library, drawn in Rust."
+    "text": "Rust and TSX share a native renderer.\nThis board uses the NSH Canvas component in Rust."
+  },
+  {
+    "kind": "text",
+    "x": 16,
+    "y": 199,
+    "width": 420,
+    "height": 32,
+    "fill": 0,
+    "border": 0,
+    "text": "Color palette"
+  },
+  {
+    "kind": "rectangle",
+    "x": 24,
+    "y": 240,
+    "width": 100,
+    "height": 54,
+    "fill": 13169261,
+    "border": 0,
+    "text": "Citrus\n#C8F26D"
+  },
+  {
+    "kind": "rectangle",
+    "x": 132,
+    "y": 240,
+    "width": 100,
+    "height": 54,
+    "fill": 8300799,
+    "border": 0,
+    "text": "Info\n#7EA8FF"
+  },
+  {
+    "kind": "rectangle",
+    "x": 240,
+    "y": 240,
+    "width": 100,
+    "height": 54,
+    "fill": 4576410,
+    "border": 0,
+    "text": "Success\n#45D49A"
+  },
+  {
+    "kind": "rectangle",
+    "x": 348,
+    "y": 240,
+    "width": 100,
+    "height": 54,
+    "fill": 16758087,
+    "border": 0,
+    "text": "Warning\n#FFB547"
+  },
+  {
+    "kind": "text",
+    "x": 16,
+    "y": 314,
+    "width": 445,
+    "height": 68,
+    "fill": 0,
+    "border": 0,
+    "text": "Typography\nSF Pro for interface text · SF Mono for code."
+  },
+  {
+    "kind": "text",
+    "x": 16,
+    "y": 394,
+    "width": 460,
+    "height": 36,
+    "fill": 0,
+    "border": 0,
+    "text": "Components · Double-click to open"
+  },
+  {
+    "kind": "rectangle",
+    "x": 24,
+    "y": 438,
+    "width": 137,
+    "height": 42,
+    "fill": 8300799,
+    "border": 0,
+    "text": "Canvas ↗",
+    "href": "https://nsh.dev/elements/canvas"
+  },
+  {
+    "kind": "rectangle",
+    "x": 169,
+    "y": 438,
+    "width": 137,
+    "height": 42,
+    "fill": 8300799,
+    "border": 0,
+    "text": "Color Picker ↗",
+    "href": "https://nsh.dev/elements/color-picker"
+  },
+  {
+    "kind": "rectangle",
+    "x": 314,
+    "y": 438,
+    "width": 137,
+    "height": 42,
+    "fill": 8300799,
+    "border": 0,
+    "text": "Editor ↗",
+    "href": "https://nsh.dev/elements/editor"
   }
 ]

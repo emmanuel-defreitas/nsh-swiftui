@@ -39,7 +39,7 @@ enum NoteType: String, CaseIterable, Codable {
 }
 
 struct Note: Codable, Identifiable {
-    let id: UUID
+    private(set) var id: UUID
     var modified: Date
     var content: Editor_Contract.Snapshot?
     var alternateContent: Editor_Contract.Snapshot?
@@ -60,6 +60,13 @@ struct Note: Codable, Identifiable {
         modified = Date()
         self.folderID = folderID
         self.language = language
+    }
+
+    func duplicate() -> Self {
+        var copy = self
+        copy.id = UUID()
+        copy.modified = Date()
+        return copy
     }
 
     var title: String {
@@ -95,8 +102,10 @@ struct NotesLibrary: Codable {
     var notes: [Note]
     var selected: UUID
     var folders: [NoteFolder]
-    private var installedSamples = false
-    private var installedCanvasExample = false
+    private var sampleRevision = 0
+
+    private enum CodingKeys: String, CodingKey { case notes, selected, folders, sampleRevision }
+    private enum PreviousSampleKeys: String, CodingKey { case installedSamples, installedCanvasExample }
 
     init(notes: [Note], selected: UUID, folders: [NoteFolder] = []) {
         self.notes = notes
@@ -108,8 +117,14 @@ struct NotesLibrary: Codable {
         let data = try decoder.container(keyedBy: CodingKeys.self)
         notes = try data.decode([Note].self, forKey: .notes)
         selected = try data.decode(UUID.self, forKey: .selected)
-        installedSamples = try data.decodeIfPresent(Bool.self, forKey: .installedSamples) ?? false
-        installedCanvasExample = try data.decodeIfPresent(Bool.self, forKey: .installedCanvasExample) ?? false
+        if let revision = try data.decodeIfPresent(Int.self, forKey: .sampleRevision) {
+            sampleRevision = revision
+        } else {
+            let old = try decoder.container(keyedBy: PreviousSampleKeys.self)
+            let canvas = try old.decodeIfPresent(Bool.self, forKey: .installedCanvasExample) ?? false
+            let orchard = try old.decodeIfPresent(Bool.self, forKey: .installedSamples) ?? false
+            sampleRevision = canvas ? 2 : (orchard ? 1 : 0)
+        }
         folders = try data.decodeIfPresent([NoteFolder].self, forKey: .folders) ?? []
     }
 
@@ -133,23 +148,23 @@ struct NotesLibrary: Codable {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             library = Self(notes: [], selected: UUID())
         }
-        if !library.installedSamples || !library.installedCanvasExample {
+        if library.sampleRevision < 3 {
             let folder = library.folders.first { $0.name == "Examples" } ?? NoteFolder(id: UUID(), name: "Examples")
             var samples: [Note] = []
-            if !library.installedSamples {
+            if library.sampleRevision < 1 {
                 samples.append(try sample("field-guide", "json", nil, "The pocket orchard",
                                           "Field notes from a courtyard orchard.", in: folder.id))
                 samples.append(try sample("harvest", "js", .javascript, "// The pocket orchard harvest ledger",
                                           "Turn a season of picking records into a market report.", in: folder.id))
             }
-            if !library.installedCanvasExample {
-                samples.append(try sample("nsh-canvas", "json", .canvas, "NSH Canvas", "3 items", in: folder.id))
-            }
+            samples.append(try sample("nsh-canvas", "json", .canvas, "NSH Canvas Guide",
+                                      "Colors, typography, and NSH components.", in: folder.id))
+            samples.append(try sample("architecture", "json", nil, "Architecture",
+                                      "How an NSH app runs, from a signal to native views.", in: folder.id))
             if library.notes.isEmpty, let first = samples.first { library.selected = first.id }
             if !library.folders.contains(where: { $0.id == folder.id }) { library.folders.append(folder) }
             library.notes.append(contentsOf: samples)
-            library.installedSamples = true
-            library.installedCanvasExample = true
+            library.sampleRevision = 3
             try library.write(to: file)
         }
         return library

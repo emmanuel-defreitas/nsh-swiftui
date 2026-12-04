@@ -146,11 +146,14 @@ final class NotesTests: XCTestCase {
         XCTAssertEqual(library.selected, existing.id)
         let folder = try XCTUnwrap(library.folders.first { $0.name == "Examples" })
         let samples = library.notes.filter { $0.folderID == folder.id }
-        XCTAssertEqual(samples.count, 3)
+        XCTAssertEqual(samples.count, 4)
         XCTAssertGreaterThan(try XCTUnwrap(samples.first { $0.language == nil }).plainText.count, 2800)
         XCTAssertGreaterThan(try XCTUnwrap(samples.first { $0.language == .javascript }).plainText.components(separatedBy: "\n").count, 60)
         let drawing = try XCTUnwrap(samples.first { $0.language == .canvas })
-        XCTAssertEqual(drawing.title, "NSH Canvas")
+        XCTAssertEqual(drawing.title, "NSH Canvas Guide")
+        let article = try XCTUnwrap(samples.first { $0.title == "Architecture" })
+        XCTAssertTrue(article.plainText.contains("The engine thread"))
+        XCTAssertTrue(article.plainText.contains("The crates"))
         library.notes.removeAll { $0.id == drawing.id }
         try library.write(to: file)
         XCTAssertEqual(try NotesLibrary.open(at: file).notes.map(\.id), library.notes.map(\.id))
@@ -163,13 +166,27 @@ final class NotesTests: XCTestCase {
         let old = NotesLibrary(notes: [edited], selected: edited.id)
         var archive = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(old)) as? [String: Any])
         archive["installedSamples"] = true
-        archive.removeValue(forKey: "installedCanvasExample")
+        archive.removeValue(forKey: "sampleRevision")
+        archive["installedCanvasExample"] = true
         try JSONSerialization.data(withJSONObject: archive).write(to: file)
         let upgraded = try NotesLibrary.open(at: file)
         XCTAssertEqual(upgraded.selected, edited.id)
         XCTAssertEqual(upgraded.notes.map(\.id).first, edited.id)
-        XCTAssertEqual(upgraded.notes.map(\.title), [edited.title, "NSH Canvas"])
+        XCTAssertEqual(upgraded.notes.map(\.title), [edited.title, "NSH Canvas Guide", "Architecture"])
         XCTAssertEqual(try NotesLibrary.open(at: file).notes.map(\.id), upgraded.notes.map(\.id))
+    }
+
+    func testRunAndTestCaptureIndependentResults() async throws {
+        let run = try await CodeRunner.execute(.run, language: .python, source: "print(6 * 7)")
+        XCTAssertTrue(run.contains("exit 0\n42"))
+        let test = try await CodeRunner.execute(.test, language: .python, source: """
+            import unittest
+            class Sample(unittest.TestCase):
+                def test_value(self):
+                    self.assertEqual(2, 3)
+            """)
+        XCTAssertTrue(test.contains("exit 1"))
+        XCTAssertTrue(test.contains("AssertionError"))
     }
 
     @MainActor
@@ -199,7 +216,7 @@ final class NotesTests: XCTestCase {
         }
         let original = try await objects()
         XCTAssertTrue(original.contains { $0["kind"] as? String == "nshlogo" })
-        XCTAssertTrue(original.contains { ($0["text"] as? String)?.contains("NSH library, drawn in Rust") == true })
+        XCTAssertTrue(original.contains { ($0["text"] as? String)?.contains("NSH Canvas component in Rust") == true })
         model.canvasCommand("shape", value: "diamond")
         model.canvasCommand("border", value: "thick")
         model.canvasCommand("fill", value: "ed7645")
@@ -220,6 +237,12 @@ final class NotesTests: XCTestCase {
         let input = try XCTUnwrap(window.firstResponder as? NSTextView)
         input.insertText("A canvas annotation", replacementRange: NSRange(location: NSNotFound, length: 0))
         try await waitUntil { model.activeNote?.content?.document.contains("A canvas annotation") == true }
+        model.duplicate(boardID)
+        try await waitUntil { !model.busy }
+        let copy = try XCTUnwrap(model.library.notes.first)
+        XCTAssertNotEqual(copy.id, boardID)
+        XCTAssertEqual(copy.content, model.activeNote?.content)
+        XCTAssertEqual(copy.folderID, model.activeNote?.folderID)
         model.create(language: nil)
         try await waitUntil { model.ready && !model.busy && model.activeNote?.arguments.kind == "rich" }
         XCTAssertTrue(model.group.includes(try XCTUnwrap(model.activeNote)))

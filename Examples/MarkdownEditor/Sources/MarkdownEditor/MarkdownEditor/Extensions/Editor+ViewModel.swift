@@ -13,6 +13,8 @@ extension EditorView {
         var canvasFill: Int?
         var codePaneHeight: CGFloat = 0
         private(set) var consoleVisible = true
+        private(set) var markdownVisible = true
+        private(set) var executing = false
         var selection: Editor_Contract.Selection?
         private(set) var hasSelection = true
         private(set) var ready = false
@@ -153,6 +155,24 @@ extension EditorView {
 
         func toggleTrash(_ id: UUID? = nil) { editNote(id) { $0.deletedAt = $0.deletedAt == nil ? Date() : nil } }
 
+        func duplicate(_ id: UUID) {
+            guard !busy, let source = library.notes.first(where: { $0.id == id }), source.deletedAt == nil else { return }
+            busy = true
+            Task {
+                defer { busy = false }
+                do {
+                    if activeNote?.id == id && ready {
+                        let snapshot = try await editor.request(Editor_Contract.save, .init())
+                        _ = update(snapshot, in: id)
+                    }
+                    guard let current = library.notes.first(where: { $0.id == id }) else { return }
+                    var next = library
+                    next.notes.insert(current.duplicate(), at: 0)
+                    _ = persist(next)
+                } catch { failure = error.localizedDescription }
+            }
+        }
+
         func setLanguage(_ language: CodeLanguage) {
             guard let note = activeNote, let current = note.language, current != language,
                   note.deletedAt == nil, !busy, ready else { return }
@@ -174,6 +194,35 @@ extension EditorView {
             toolbar.allowsUserCustomization = true
             toolbar.autosavesConfiguration = true
             window.runToolbarCustomizationPalette(nil)
+        }
+
+        func setMarkdownVisible(_ visible: Bool) {
+            guard ready, activeNote?.type == .note else { return }
+            do {
+                try editor.send(Editor_Contract.markdownVisible, .init(visible: visible))
+                markdownVisible = visible
+            } catch { failure = error.localizedDescription }
+        }
+
+        func execute(_ action: CodeAction) {
+            guard !executing, !busy, ready, let note = activeNote,
+                  note.type == .code, note.deletedAt == nil, let language = note.language else { return }
+            let session = editor
+            executing = true
+            if !consoleVisible { toggleConsole() }
+            Task {
+                defer { executing = false }
+                do {
+                    let source = try await session.request(Editor_Contract.save, .init()).document
+                    guard editor === session, activeNote?.language == language else { return }
+                    try session.send(Editor_Contract.output, .init(message: action == .run ? "Running…" : "Testing…"))
+                    let output = try await CodeRunner.execute(action, language: language, source: source)
+                    guard editor === session, activeNote?.language == language else { return }
+                    try session.send(Editor_Contract.output, .init(message: output))
+                } catch {
+                    if editor === session { failure = error.localizedDescription }
+                }
+            }
         }
 
         func toggleConsole() {
@@ -262,6 +311,7 @@ extension EditorView {
                         var arguments = note.arguments
                         arguments.autoFocus = focusEditor && search.isEmpty
                         arguments.consoleVisible = consoleVisible
+                        arguments.markdownVisible = markdownVisible
                         let session = try bundle.makeSession(arguments: arguments)
                         try writeLibrary(updated)
                         canvasFill = nil

@@ -102,6 +102,22 @@ struct NoteList: View {
                 }
             }
         }
+        .contextMenu(forSelectionType: UUID.self) { ids in
+            if let id = ids.first, let note = model.library.notes.first(where: { $0.id == id }) {
+                if note.deletedAt == nil {
+                    Menu {
+                        Button("Notes") { model.move(id, to: nil) }
+                        ForEach(model.library.folders) { folder in
+                            Button(folder.name) { model.move(id, to: folder.id) }
+                        }
+                    } label: { Label("Move", systemImage: "folder") }
+                    Button("Duplicate", systemImage: "plus.square.on.square") { model.duplicate(id) }
+                    Button("Remove", systemImage: "trash") { model.toggleTrash(id) }
+                } else {
+                    Button("Restore", systemImage: "arrow.uturn.backward") { model.toggleTrash(id) }
+                }
+            }
+        }
         .listStyle(.inset)
         .focused($listFocused)
         .scrollContentBackground(.hidden)
@@ -159,19 +175,7 @@ struct NoteList: View {
         }
         .padding(.vertical, 5)
         .tag(note.id)
-        .contextMenu {
-            if note.deletedAt == nil {
-                Menu("Move to Folder") {
-                    Button("Notes") { model.move(note.id, to: nil) }
-                    ForEach(model.library.folders) { folder in
-                        Button(folder.name) { model.move(note.id, to: folder.id) }
-                    }
-                }
-                Button("Move to Recently Deleted", systemImage: "trash") { model.toggleTrash(note.id) }
-            } else {
-                Button("Restore Note", systemImage: "arrow.uturn.backward") { model.toggleTrash(note.id) }
-            }
-        }
+
     }
 
     private func heading(count: Int) -> some View {

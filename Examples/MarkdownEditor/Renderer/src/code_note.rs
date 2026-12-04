@@ -46,6 +46,10 @@ fn CodeNote(props: CodeProps) -> impl IntoElement {
     let language = signal(SharedString::from(props.language.clone()));
     let source = signal(SharedString::from(props.source.clone()));
     let console_visible = signal(props.console_visible);
+    let output = signal(String::new());
+    on_host_event("editor.output", move |event| {
+        if let Some(message) = event["message"].as_str() { output.set(message.to_owned()); }
+    });
     let diagnostic = signal(String::new());
     let save_status = signal(String::from("Opened"));
     effect(move || {
@@ -120,6 +124,7 @@ fn CodeNote(props: CodeProps) -> impl IntoElement {
     let console = scroll().size_full().app_class("bg-[#f6f6f9] dark:bg-[#16191f]").child(
         view().px_4().py_3().gap_1()
             .child(text("Console output").app_class("text-[#101319] dark:text-[#eeeff1]").font_weight(FontWeight::SEMIBOLD).text_sm())
+            .child(text(move || output.get()).app_class("font-mono text-[#101319] dark:text-[#eeeff1]").text_sm())
             .child(text(move || save_status.get()).app_class("text-[#4a840a] dark:text-[#c8f26d]").text_xs())
             .child(text(move || diagnostic.get()).app_class("text-[#3a3d43] dark:text-[#d9dde3]").text_sm()),
     );

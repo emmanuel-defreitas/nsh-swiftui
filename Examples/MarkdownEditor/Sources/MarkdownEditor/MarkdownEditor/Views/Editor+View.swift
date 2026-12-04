@@ -57,7 +57,7 @@ struct EditorView: View {
                 .onNSHError { model.failure = $0.localizedDescription }
         }
         .overlay(alignment: .topTrailing) {
-            if note.deletedAt == nil, let language = note.language, model.codePaneHeight >= 60 {
+            if note.deletedAt == nil, let language = note.language, language != .canvas, model.codePaneHeight >= 60 {
                 formatButton(language)
                     .padding(.trailing, 14)
                     .offset(y: model.codePaneHeight - 50)

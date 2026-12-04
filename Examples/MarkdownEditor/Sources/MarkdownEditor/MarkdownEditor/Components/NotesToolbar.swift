@@ -23,11 +23,12 @@ struct NotesToolbar: CustomizableToolbarContent {
                             Button("Thick Border") { model.canvasCommand("border", value: "thick") }
                         } label: { Label("Border", systemImage: "lineweight") }
                             .help("Set the border for the selected shape and new shapes")
-                        CanvasFillPicker(model: model).id(note.id)
-                    }
-                }
-                ToolbarItem(id: "canvas.insert") {
-                    ControlGroup {
+                        if model.canvasFill != nil {
+                            Button("Fill", systemImage: "paintpalette.fill") {
+                                model.canvasCommand("picker", value: "")
+                            }.help("Choose fill color")
+                        }
+                        Rectangle().fill(.separator).frame(width: 1, height: 16).accessibilityHidden(true)
                         Button("Add Sticky Note", systemImage: "note.text.badge.plus") {
                             model.canvasCommand("sticky", value: "")
                         }.help("Add Sticky Note")
@@ -41,7 +42,7 @@ struct NotesToolbar: CustomizableToolbarContent {
             }
                 // markdown tools
             if note.type == .note {
-                ToolbarItem(id: "markdown.tools") {
+                ToolbarItem(id: "markdown.tools", placement: .principal) {
                     ControlGroup {
                         Menu { FormatMenu(model: model) } label: { Label("Format", systemImage: "textformat") }
                         insertButton("todo", title: "Checklist", symbol: "checklist")
@@ -52,10 +53,31 @@ struct NotesToolbar: CustomizableToolbarContent {
                             .disabled(!model.allows("highlight")).help("Highlight selection")
                         insertButton("callout", title: "Annotation", symbol: "text.bubble")
                         InsertMenu(model: model).help("Insert component").disabled(model.components.isEmpty || model.busy)
+                        Rectangle().fill(.separator).frame(width: 1, height: 16).accessibilityHidden(true)
+                        Toggle("Markdown", systemImage: "sidebar.right",
+                               isOn: Binding(get: { model.markdownVisible }, set: model.setMarkdownVisible))
+                            .help("Show Markdown source")
                     }
                 }
             }
                 // code tools
+            if note.type == .code {
+                ToolbarItem(id: "code.tools", placement: .principal) {
+                    ControlGroup {
+                        Button("Run", systemImage: "play.fill") { model.execute(.run) }
+                            .disabled(model.executing)
+                            .help("Run this code note locally")
+                        Button("Test", systemImage: "checkmark.diamond") { model.execute(.test) }
+                            .disabled(model.executing)
+                            .help("Test this code note locally")
+                        Rectangle().fill(.separator).frame(width: 1, height: 16).accessibilityHidden(true)
+                        Toggle("Console", systemImage: "terminal",
+                               isOn: Binding(get: { model.consoleVisible }, set: { _ in model.toggleConsole() }))
+                            .help("Show console")
+                    }
+                    .disabled(!model.ready || model.busy)
+                }
+            }
             if note.type == .code || note.type == .note {
                 ToolbarItem(id: "search") {
                     NotesSearchField(model: model)
@@ -68,17 +90,17 @@ struct NotesToolbar: CustomizableToolbarContent {
         ToolbarItem(id: "more", placement: .primaryAction) {
             Menu {
                 if let note = model.activeNote {
-                    Button("Save Note", systemImage: "square.and.arrow.down") { model.save() }
+                    Button("Save", systemImage: "square.and.arrow.down") { model.save() }
                         .disabled(note.deletedAt != nil)
-                    Button("Export…", systemImage: "arrow.down.doc") { model.exportNote() }
+                    Button("Export", systemImage: "arrow.down.doc") { model.exportNote() }
                     if note.type == .canvas {
                         ShareLink(item: CanvasFile(title: note.title, document: note.content?.document ?? "[]"),
                                   preview: SharePreview(note.title)) {
-                            Label("Share…", systemImage: "square.and.arrow.up")
+                            Label("Share", systemImage: "square.and.arrow.up")
                         }
                     } else {
                         ShareLink(item: note.plainText, subject: Text(note.title)) {
-                            Label("Share…", systemImage: "square.and.arrow.up")
+                            Label("Share", systemImage: "square.and.arrow.up")
                         }
                         .disabled(note.plainText.isEmpty)
                     }
@@ -106,64 +128,6 @@ struct NotesToolbar: CustomizableToolbarContent {
     }
 }
 
-
-private struct CanvasFillPicker: View {
-    let model: EditorView.ViewModel
-
-    @State private var showingColors = false
-    private static let swatches = [
-        ("Citrus", 0xb6d987), ("Sky", 0x74c5eb), ("Lilac", 0xceb7f4),
-        ("Butter", 0xffe696), ("Coral", 0xed8768), ("Slate", 0x485569),
-    ]
-
-    private func color(_ rgb: Int) -> Color {
-        Color(.sRGB, red: Double((rgb >> 16) & 255) / 255,
-              green: Double((rgb >> 8) & 255) / 255, blue: Double(rgb & 255) / 255)
-    }
-
-    private func apply(_ rgb: Int) {
-        guard model.canvasFill != nil else { return }
-        model.canvasCommand("fill", value: String(format: "%06X", rgb))
-    }
-
-    var body: some View {
-        Button { showingColors.toggle() } label: {
-            Label {
-                Text("Fill")
-            } icon: {
-                Image(systemName: "paintpalette.fill")
-                    .foregroundStyle(model.canvasFill.map(color) ?? .secondary)
-            }
-        }
-        .accessibilityLabel("Fill color")
-        .help("Change the selected object’s fill color")
-        .disabled(model.canvasFill == nil)
-        .popover(isPresented: $showingColors) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 7) {
-                    ForEach(Self.swatches, id: \.0) { name, rgb in
-                        Button {
-                            apply(rgb)
-                            showingColors = false
-                        } label: {
-                            Circle().fill(color(rgb)).frame(width: 22, height: 22)
-                                .overlay(Circle().strokeBorder(.primary.opacity(0.25)))
-                        }
-                        .buttonStyle(.plain).accessibilityLabel(name).help(name)
-                    }
-                }
-                ColorPicker("Custom color", selection: Binding(get: {
-                    color(model.canvasFill ?? 0xffffff)
-                }, set: { value in
-                    guard let srgb = NSColor(value).usingColorSpace(.sRGB) else { return }
-                    let channels = [srgb.redComponent, srgb.greenComponent, srgb.blueComponent]
-                    apply(channels.reduce(0) { ($0 << 8) | Int((min(1, max(0, $1)) * 255).rounded()) })
-                }), supportsOpacity: false)
-            }
-            .padding(12)
-        }
-    }
-}
 
 private struct CanvasFile: Transferable {
     let title: String
