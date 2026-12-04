@@ -1,0 +1,384 @@
+--- a/demos/BlockEditorDemo.tsx
++++ b/demos/BlockEditorDemo.tsx
+@@ -1,4 +1,7 @@
+-import { cleanup, type JSX, Overlay, platform, windowSize, Scroll, type ScrollRef, signal, Text, View } from "nsh";
++import { NoteSplit } from "../NoteSplit";
++import { initialState, connectNote } from "../Note";
++import { host } from "nsh";
++import { cleanup, effect, type JSX, Overlay, platform, windowSize, Scroll, type ScrollRef, signal, Text, View } from "nsh";
+ import {
+   Button,
+   RichEditor,
+@@ -34,41 +37,6 @@
+ // hover a block for its handle (`+` adds a block below, the grip drags it
+ // and, pressed without moving, opens the block's menu), and select text for
+ // a floating toolbar. All of them are commands on the session.
+-
+-const DOC = `# Q4 launch plan
+-
+-Type \`/\` anywhere for the blocks, or hover a block and use the handle in the margin.
+-
+-## Goals
+-
+-- Ship the new order ticket to every region
+-- Cut the time to first trade by a third
+-- Move the help center to the new editor
+-
+-## This week
+-
+-- [x] Review the pricing page copy
+-- [x] Freeze the design of the ticket
+-- [ ] Walk support through the new flow
+-- [ ] Publish the migration guide
+-
+-> Good tools disappear: people should remember the work, not the editor.
+-
+-## Rollout
+-
+-1. Confirm the launch date
+-2. Brief the regional leads
+-3. Open the beta to five percent of traffic
+-
+-## Numbers to watch
+-
+-| Metric | Now | Goal |
+-| --- | --- | --- |
+-| Time to first trade | 9 min | 6 min |
+-| Orders per session | 1.8 | 2.4 |
+-
+-Select some text for the toolbar: **bold**, *italic*, ~~strike~~ and \`code\` are a press away.
+-`;
+
+ // --- The blocks ------------------------------------------------------------
+
+@@ -561,31 +529,6 @@
+   );
+ }
+
+-/** One of the floating toolbar's buttons. */
+-function BarButton(props: { icon: LucideIconName; label: string; active?: boolean; onPress: () => void }) {
+-  return (
+-    <Button
+-      accessibilityLabel={props.label}
+-      onPress={props.onPress}
+-      {...feedback()}
+-      style={{
+-        width: 30,
+-        height: 30,
+-        borderRadius: 6,
+-        alignItems: "center",
+-        justifyContent: "center",
+-        backgroundColor: props.active ? alpha(colors.text, 0.1) : undefined,
+-      }}
+-    >
+-      <LucideIcon name={props.icon} size={16} tint={props.active ? colors.text : colors.muted} />
+-    </Button>
+-  );
+-}
+-
+-function BarRule() {
+-  return <View style={{ width: 1, height: 16, marginHorizontal: 4, backgroundColor: colors.line }} />;
+-}
+-
+ /** One row of a block's menu. */
+ function MenuRow(props: { icon: LucideIconName; label: string; tone?: string; onPress: () => void }) {
+   return (
+@@ -623,7 +566,7 @@
+   const range = signal<{ anchor: number; head: number } | null>(null);
+   // While the run itself is being moved or copied: the change keeps it selected.
+   let moving = false;
+-  const editor = createRichEditor({ extensions: [StarterKit, TableKit, callout, columns, column, toggle, toggleTitle, toggleBody, slash, blockRange, blockKeys], content: DOC, format: "markdown" });
++  const editor = createRichEditor({ extensions: [StarterKit, TableKit, callout, columns, column, toggle, toggleTitle, toggleBody, slash, blockRange, blockKeys], ...initialState() });
+   // What the parts read: the revision follows every change of the document and the selection.
+   const revision = signal(editor.revision);
+
+@@ -688,10 +631,8 @@
+   // The block being carried: a preview of it follows the pointer.
+   const ghost = signal<{ x: number; y: number; text: string; nest: -1 | 0 | 1; item: boolean } | null>(null);
+
+-  // The floating toolbar's selection: a range of text.
++  // The host's toolbar's selection: a range of text.
+   const selected = signal(false);
+-  // The toolbar shows its colors in place of its buttons while one is being picked.
+-  const coloring = signal(false);
+
+   const sync = () => {
+     revision.set(editor.revision);
+@@ -731,11 +672,99 @@
+     }
+     const sel = editor.selection;
+     if (range() && sel.type !== "node") selectRange(null);
+-    // A range of text, or the whole document (Select All): the toolbar shows and the handle goes.
+-    if (!(sel.type === "all" || (sel.type === "text" && sel.anchor !== sel.head))) coloring.set(false);
++    // A range of text, or the whole document (Select All): the host shows its toolbar and the handle goes.
+     selected.set((sel.type === "all" || (sel.type === "text" && sel.anchor !== sel.head)) && !editor.isActive("codeBlock"));
+   };
+   editor.on("revision", sync);
++
++  // The host renders formatting controls. Slash suggestions and link editing stay in the document.
++  const selectionState = () => {
++    const sel = editor.selection;
++    const all = sel.type === "all";
++    const textRange = all || (sel.type === "text" && sel.anchor !== sel.head);
++    const from = all ? 0 : Math.min(sel.anchor ?? 0, sel.head ?? 0);
++    const to = all ? (editor.resolve(0) as { end: number }).end : Math.max(sel.anchor ?? 0, sel.head ?? 0);
++    const inline = editor.isEditable && (sel.type === "text" || all) && !editor.isActive("codeBlock");
++    const available: string[] = [];
++    if (editor.isEditable) {
++      available.push(...BAR_BLOCKS.map((b) => b.id));
++      if (inline) {
++        for (const mark of MARKS) if (editor.can(command(mark.toggle))) available.push(mark.name);
++        if (editor.can(command("setLink", { href: "https://example.com" }))) available.push("link");
++        if (editor.can(command("setTextStyle", { color: "blue" }))) available.push("color");
++      }
++      if (editor.undoDepth > 0) available.push("undo");
++      if (editor.redoDepth > 0) available.push("redo");
++    }
++    // Anchor at the first selected line; a caret or an editor-owned popover has no selection bar.
++    const showsToolbar = inline && textRange && !open() && link.mode() === "closed";
++    const rect = showsToolbar
++      ? editor.pageCoordsAtPos(from) as Rect | null : null;
++    const color = (editor.getAttributes("textStyle") as { color?: string }).color ?? null;
++    return {
++      text: textRange ? editor.textBetween(from, Math.min(to, from + 500), " ") : "",
++      showsToolbar, rect, available, color,
++      marks: [...MARKS.map((m) => m.name), "link"].filter((name) => editor.isActive(name)),
++      block: BAR_BLOCKS.find((b) => b.node && editor.isActive(b.node[0], b.node[1]))?.id ?? null,
++    };
++  };
++  let published = "";
++  effect(() => {
++    revision();
++    const selection = selectionState();
++    const next = JSON.stringify(selection);
++    if (next === published) return;
++    published = next;
++    host.post("editor.selection", { selection });
++  });
++  const formats: Record<string, (value?: string) => void> = {
++    ...Object.fromEntries(MARKS.map((m) => [m.name, () => editor.run(command(m.toggle))])),
++    ...Object.fromEntries(BAR_BLOCKS.map((b) => [b.id, () => convert(b)])),
++    link: () => link.edit(),
++    color: (value) => {
++      if (value === "default") editor.run(command("unsetTextStyle"));
++      else if (TEXT_COLORS.some((c) => c.name === value)) editor.run(command("setTextStyle", { color: value }));
++    },
++    undo: () => editor.run(command("undo")),
++    redo: () => editor.run(command("redo")),
++  };
++  cleanup(host.on<{ action: string; value?: string }>("editor.format", ({ action, value }) => {
++    if (!selectionState().available.includes(action)) return;
++    formats[action](value);
++    if (action !== "link") editor.focus();
++  }));
++  // Pasting one URL onto selected text preserves the text and makes it a link.
++  keys.handlePaste((_slice, clipboard) => {
++    const url = clipboard.text.trim();
++    const selection = editor.selection;
++    if (!editor.isEditable || selection.type !== "text" || selection.anchor === selection.head ||
++        !/^(https?:\/\/|mailto:)\S+$/i.test(url)) return false;
++    return editor.run(command("setLink", { href: url }));
++  });
++  connectNote(editor, BLOCKS, (id) => {
++    const block = BLOCK_TITLES.get(id);
++    if (!block) return;
++    // Keep the current block intact. Reuse an empty paragraph, or add a sibling below.
++    const position = editor.selection.head ?? editor.selection.anchor ?? 0;
++    const top = blocksAround(editor, position).at(-1);
++    const start = top?.start ?? 0;
++    const node = editor.nodeAt(start);
++    if (node?.type !== "paragraph" || node.content?.length) {
++      const end = node ? blockEnd(editor, start) : position;
++      if (!editor.run(chain([insertContentAt(end, { type: "paragraph" }), setTextSelection(end + 1)]))) return;
++    }
++    convert(block);
++    editor.focus();
++  });
++  const contextMenu = (point: { x: number; y: number }) => {
++    const pos = editor.posAtPageCoords(point);
++    if (pos == null) return;
++    const sel = editor.selection;
++    const coversClick = sel.type === "all" || (sel.type === "text" &&
++      pos >= Math.min(sel.anchor ?? 0, sel.head ?? 0) && pos <= Math.max(sel.anchor ?? 0, sel.head ?? 0));
++    if (!coversClick) editor.run(setTextSelection(pos));
++    host.post("editor.contextmenu", { ...point, selection: selectionState() });
++  };
+   const padCode = () =>
+     editor.setDecorations(
+       "codePads",
+@@ -937,7 +966,12 @@
+     const head = editor.selection.head;
+     return head == null ? null : (handleTarget(editor, head)?.start ?? null);
+   };
+-  keys.captureKeys(["Mod-Shift-ArrowUp", "Mod-Shift-ArrowDown", "Mod-d", "Mod-k", "Escape"], (key) => {
++  keys.captureKeys(["Mod-Shift-ArrowUp", "Mod-Shift-ArrowDown", "Mod-d", "Mod-k", "Mod-n", "Mod-Shift-n", "Mod-s", "Escape"], (key) => {
++    // Forward File commands when the embedded editor owns the key event.
++    if (key === "Mod-n" || key === "Mod-Shift-n" || key === "Mod-s") {
++      host.post("editor.fileCommand", { action: ({ "Mod-n": "new", "Mod-Shift-n": "newCode", "Mod-s": "save" })[key] });
++      return;
++    }
+     if (key === "Mod-k") return link.edit();
+     // Escape selects the caret's block whole, as in Notion: Backspace then deletes it, and typing replaces it.
+     if (key === "Escape") {
+@@ -1094,98 +1128,31 @@
+     if (page) menu.set({ ...h, x: page.x - (h.left - h.x), y: page.y });
+   };
+
+-  /** Whether the window is wide enough for the toolbar's blocks beside its marks. */
+-  const roomy = () => windowSize().width >= 640;
+-
+-  /** What floats by the caret or the selection: the `/` menu, else the toolbar. */
++  /** What floats by the caret or the selection: the `/` menu, else a link's bubble (the format toolbar is the host's). */
+   const bubble = () => {
+     if (open()) return <SlashMenu shift={shift()} items={items()} index={Math.min(index(), Math.max(items().length - 1, 0))} onPick={pick} onHover={(i, at) => {
+                 // A pointer at rest under the menu as it opens is not the user's hand: only a move lights a row.
+                 if (at.x !== lastPointer.x || at.y !== lastPointer.y) index.set(i);
+               }} scroll={(r) => (scroller = r)} onScroll={(y) => (scrolled = y)} />;
+     if (link.mode() !== "closed") return <PopIn side="top"><LinkBubble menu={link} /></PopIn>;
+-    if (!selected()) return undefined;
+-    revision();
+-    return (
+-      <PopIn side="top">
+-      <View testID="format-bar" role="toolbar" accessibilityLabel="Format" style={{ ...popupSurface(), flexDirection: "row", alignItems: "center", padding: 3, gap: 1 }}>
+-        <If
+-          when={coloring()}
+-          else={
+-            <>
+-              {/* A narrow window's toolbar (a phone, a small browser window) holds the marks alone: the blocks are in the `/` menu. */}
+-              <Each of={roomy() ? BAR_BLOCKS : []}>
+-                {(block) => (
+-                  <BarButton
+-                    icon={block().icon}
+-                    label={block().title}
+-                    active={!!block().node && editor.isActive(block().node![0], block().node![1])}
+-                    onPress={() => {
+-                      convert(block());
+-                      editor.focus();
+-                    }}
+-                  />
+-                )}
+-              </Each>
+-              <If when={roomy()}>
+-                <BarRule />
+-              </If>
+-              <Each of={MARKS}>
+-                {(mark) => <BarButton icon={mark().icon} label={mark().label} active={editor.isActive(mark().name)} onPress={() => editor.run(command(mark().toggle))} />}
+-              </Each>
+-              <BarButton icon="link" label="Link" onPress={link.edit} />
+-              <BarButton icon="type" label="Text color" onPress={() => coloring.set(true)} />
+-            </>
+-          }
+-        >
+-          {/* The colors stand in for the buttons: a phone's toolbar has no room for both. */}
+-          <BarButton icon="chevron-left" label="Back" onPress={() => coloring.set(false)} />
+-          <BarRule />
+-          <Each of={TEXT_COLORS}>
+-            {(color) => (
+-              <Button
+-                accessibilityLabel={color().label}
+-                onPress={() => {
+-                  editor.run(command("setTextStyle", { color: color().name }));
+-                  coloring.set(false);
+-                }}
+-                {...feedback()}
+-                style={{ width: 30, height: 30, borderRadius: 6, alignItems: "center", justifyContent: "center" }}
+-              >
+-                <Text class={`text-[15px] font-semibold ${color().class}`}>A</Text>
+-              </Button>
+-            )}
+-          </Each>
+-          <Button
+-            accessibilityLabel="Default color"
+-            onPress={() => {
+-              editor.run(command("unsetTextStyle"));
+-              coloring.set(false);
+-            }}
+-            {...feedback()}
+-            style={{ height: 30, paddingHorizontal: 8, borderRadius: 6, justifyContent: "center" }}
+-          >
+-            <Text style={{ fontSize: 12, color: colors.muted }}>Default</Text>
+-          </Button>
+-        </If>
+-      </View>
+-      </PopIn>
+-    );
++    return undefined;
+   };
+
+   return (
+     // On a touch screen the editor ends at the keyboard, so its bar of block actions stays in reach.
+-    <View style={pointer ? { flex: 1, padding: 16 } : { flex: 1, paddingHorizontal: 16, paddingTop: 16, paddingBottom: "env(keyboard-inset-height)" }}>
++    <NoteSplit editor={editor}>
++    <View style={pointer ? { flex: 1 } : { flex: 1, paddingHorizontal: 16, paddingTop: 16, paddingBottom: "env(keyboard-inset-height)" }}>
+       <View
+         testID="block-editor"
+         onMouseMove={pointer ? onMove : undefined}
+-        style={{ flex: 1, minHeight: 360, marginBottom: pointer ? 0 : 16, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, overflow: "hidden" }}
++        style={{ flex: 1, minHeight: 0, marginBottom: pointer ? 0 : 16, backgroundColor: colors.surface, overflow: "hidden" }}
+       >
+         <RichEditor
+           testID="block-document"
+           editor={editor}
+-          accessibilityLabel="Document"
+-          placeholders={{ paragraph: "Type '/' for blocks", heading: "Heading" }}
++          accessibilityLabel="Note body"
++          autoFocus={host.params.autoFocus !== false && host.params.readOnly !== true}
++          placeholders={{ paragraph: "Start writing…", heading: "Title" }}
+           style={{ flex: 1 }}
+           classes={{
+             ...richEditorClasses,
+@@ -1209,6 +1176,7 @@
+           bubbleMenuPlacement={open() ? "bottom" : "top"}
+           bubbleMenuOffset={6}
+           contentLayer={layer()}
++          onContextMenu={(e) => contextMenu(e.pagePosition)}
+         />
+         <If when={!pointer}>
+           <View testID="block-bar" role="toolbar" accessibilityLabel="Block" style={{ borderTopWidth: 1, borderColor: colors.line }}>
+@@ -1272,5 +1240,6 @@
+         </If>
+       </View>
+     </View>
++    </NoteSplit>
+   );
+ }
+--- a/demos/RichEditorLink.tsx
++++ b/demos/RichEditorLink.tsx
+@@ -1,8 +1,8 @@
+ // The Rich Editor demo's links: the bubble menu that shows next to a link
+ // under the caret (its address, edit, open, remove) and the field that
+ // sets a link's address, from the toolbar's Link button or Mod-K.
+-import { openUrl, Text, View, signal } from "nsh";
+-import { Input, chain, command, extendMarkRange, insertContent, type RichEditorSession } from "nsh/base";
++import { host, Text, View, signal } from "nsh";
++import { Input, Link, chain, command, extendMarkRange, insertContent, type RichEditorSession } from "nsh/base";
+ import { colors } from "../ui";
+ import { IconButton } from "./RichEditorUi";
+
+@@ -45,7 +45,7 @@
+     const url = draft().trim();
+     if (!url) {
+       editor.run(chain([extendMarkRange("link"), command("unsetLink")]));
+-    } else if (inLink() || !editor.selection.empty) {
++    } else if (inLink() || editor.selection.type === "all" || editor.selection.anchor !== editor.selection.head) {
+       editor.run(chain([extendMarkRange("link"), command("setLink", { href: url })]));
+     } else {
+       editor.run(insertContent({ type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] }));
+@@ -70,11 +70,13 @@
+         when={menu.mode() === "edit"}
+         else={
+           <>
+-            <Text style={{ numberOfLines: 1, maxWidth: 260, paddingHorizontal: 8, fontSize: 13, color: colors.info }}>
+-              {menu.href()}
+-            </Text>
++            <Link href={menu.href()} openWith="app" accessibilityLabel={`Open ${menu.href()}`}
++                  onOpen={({ href }) => host.post("editor.openLink", { href })}>
++              <Text style={{ numberOfLines: 1, maxWidth: 260, paddingHorizontal: 8, fontSize: 13, color: colors.info }}>
++                {menu.href()}
++              </Text>
++            </Link>
+             <IconButton icon="pencil" label="Edit link" onPress={menu.edit} />
+-            <IconButton icon="external-link" label="Open link" onPress={() => void openUrl(menu.href())} />
+             <IconButton icon="unlink" label="Remove link" onPress={menu.remove} />
+           </>
+         }

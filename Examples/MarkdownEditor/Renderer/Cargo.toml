@@ -1,0 +1,24 @@
+[package]
+name = "notes-runtime"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace]
+
+[lib]
+name = "nsh_swift_runtime"
+crate-type = ["cdylib"]
+
+[dependencies]
+nsh-core = "=0.7.1"
+nsh-base = { version = "=0.7.1", default-features = false, features = ["rich-editor", "editor", "highlight"] }
+nsh-engine = "=0.7.1"
+nsh-platform-macos = { version = "=0.7.1", default-features = false, features = ["rich-editor", "editor", "highlight"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tree-sitter = "0.25.10"
+tree-sitter-rust = "0.24.2"
+tree-sitter-swift = "0.7.4"
+tree-sitter-python = "0.25.0"
+tree-sitter-javascript = "0.25.0"

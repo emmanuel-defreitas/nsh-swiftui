@@ -1,0 +1,305 @@
+{
+  "type": "doc",
+  "content": [
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 1
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "The pocket orchard"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Field notes from a courtyard that grows more fruit than its footprint suggests."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "A walk around the plot"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "The brick wall holds the afternoon sun long after the beds fall into shade. At the gate, a gap in the hedge lets cold air drain downhill. Between them there is room for four trees, a narrow path and a bench just wide enough for two picking baskets."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Before setting a stake, we visited at breakfast, lunch and dusk. The shadow of the shed reaches the centre of the plot by four in March. That ruled out an early-flowering plum beside the tool chest and gave us a surprisingly good place for the water butt."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Four trees, four picking windows"
+        }
+      ]
+    },
+    {
+      "type": "bulletList",
+      "content": [
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Discovery starts the season. Pick from the sunny side first and eat the fruit while the flesh is still crisp."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Victoria comes next. Support the heavily loaded branches before late summer rain makes them sag."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Conference pears come off firm. Keep a small tray indoors and check the stem end every morning."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "James Grieve carries us into autumn. Use windfalls for sauce and save unblemished apples for the fruit bowl."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "Reading the soil"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "We opened two small pits after a wet week. The top layer crumbled cleanly beneath the hedge, but near the old path a pale ribbon of clay held water against the spade. The difference was only six paces. It changed where every tree went."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Mark the trunk line with a loose loop of string. "
+        },
+        {
+          "type": "text",
+          "text": "Keep the graft above the soil",
+          "marks": [
+            {
+              "type": "bold"
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "text": " and resist the temptation to fill the planting hole with compost. A broad ring of mulch on the surface is easier to renew and keeps moisture where the feeder roots can reach it."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "The spring notebook"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "In late March the plum opens first. Record the date of the first open flower, the busiest pollinator and the last hard frost. A single observation means little. Three springs of the same notes begin to show which corner of the courtyard needs a fleece on cold nights."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Walk the rows after rain with a pencil tucked into your sleeve. On paper, draw a circle for each puddle that survives until lunch. On the board, move a tree only after you have compared those marks with the plan."
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "A picking-day routine"
+        }
+      ]
+    },
+    {
+      "type": "bulletList",
+      "content": [
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Lift and twist one fruit from each sunny branch. A ripe stem releases without a tug."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Separate bruised fruit as you pick. A shallow kitchen tray keeps juice out of the market crate."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Weigh each basket before lunch and write down the variety. An empty basket weighs 420 grams."
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "listItem",
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Return after dusk to collect the fruit that dropped while you worked."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "heading",
+      "attrs": {
+        "level": 2
+      },
+      "content": [
+        {
+          "type": "text",
+          "text": "After the last crate"
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "Leave the labels on the empty crates for one more day. They are the easiest way to reconcile what the kitchen processed with what left through the gate. In the harvest ledger, each row represents one visit to a tree. A quiet second picking counts just as much as the busiest Saturday."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "type": "text",
+          "text": "When the leaves fall, sit on the bench and sketch the open branches. Circle one crossing limb on each tree. Come February the pencil marks will be a better pruning guide than memory."
+        }
+      ]
+    }
+  ]
+}

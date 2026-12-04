@@ -18,21 +18,24 @@ public struct NSHCommand<Module: NSHContract, Payload: Encodable>: Sendable {
 }
 
 /// A validated local output folder produced by the NSH CLI.
+/// Supply `runtimeLibrary` to use an app-bundled bridge for all sessions in the process.
 public struct NSHBundle<Module: NSHContract> {
+    let runtimeLibrary: URL?
     let directory: URL
     let source: String
     let capabilities: String
     let events: Set<String>
     public let id: String
 
-    public init(resource: String, in bundle: Bundle) throws {
+    public init(resource: String, in bundle: Bundle, runtimeLibrary: URL? = nil) throws {
         guard let url = bundle.url(forResource: resource, withExtension: nil) else {
             throw NSHError("Missing NSH resource folder '\(resource)'.")
         }
-        try self.init(directory: url)
+        try self.init(directory: url, runtimeLibrary: runtimeLibrary)
     }
 
-    public init(directory: URL) throws {
+    public init(directory: URL, runtimeLibrary: URL? = nil) throws {
+        self.runtimeLibrary = runtimeLibrary
         let app = try JSONDecoder().decode(AppInfo.self, from: Data(contentsOf: directory.appendingPathComponent("app.json")))
         guard !app.id.isEmpty else { throw NSHError("Missing NSH application ID.") }
         let data = try Data(contentsOf: directory.appendingPathComponent("capabilities.json"))

@@ -51,17 +51,15 @@ struct MetricPane: View {
 }
 ~~~
 
-## 3. Try the Native Shell Gallery in SwiftUI
+## 3. Try the macOS Notes example
 
-![SwiftUI navigation and editing controls around the NSH Gallery block editor](Media/gallery-editor.png)
-
-After the one-time setup, run the demo from the repository root.
+Browse local folders and date-grouped notes in a three-column SwiftUI window. Compose rich notes with the Native Shell block editor or choose **File → New Code Note** for the Rust-backed code editor. Both save to the same local library.
 
 ```sh
-make nshui-gallery
+rtk make markdown-editor-run
 ```
 
-Click a task in the embedded **Block editor**, then **Undo** in the SwiftUI toolbar. Switch to **Photos** and click **Ridge 0001** to open a SwiftUI detail sheet. Both views run the actual NSH Gallery components through the AppKit adapter. The sidebar, toolbar and sheet share the gallery's light and dark citrus greens. [Watch the walkthrough](Media/gallery-notebook.mp4) · [Photos screenshot](Media/gallery-photos.png) · [Source, setup and capture guide](Examples/GalleryNotebook/README.md)
+[Notes example setup and verification](Examples/MarkdownEditor/README.md)
 
 ### Field Guide with the GPUI renderer
 

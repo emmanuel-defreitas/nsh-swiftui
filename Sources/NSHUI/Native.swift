@@ -16,17 +16,23 @@ final class Native {
     private let stopNative: Stop
     private static var loaded: Native?
 
-    static func load() throws -> Native {
-        if let loaded { return loaded }
+    private static var loadedPath: String?
+
+    static func load(runtimeLibrary: URL?) throws -> Native {
         let defaultPath = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/NSHUI/0.1/libnsh_swift_runtime.dylib").path
-        let path = ProcessInfo.processInfo.environment["NSHUI_BRIDGE_PATH"] ?? defaultPath
+        let path = runtimeLibrary?.path ?? ProcessInfo.processInfo.environment["NSHUI_BRIDGE_PATH"] ?? defaultPath
+        if let loaded {
+            guard loadedPath == path else { throw NSHError("A different NSH runtime is already loaded in this process.") }
+            return loaded
+        }
         guard let library = dlopen(path, RTLD_NOW | RTLD_LOCAL) else {
             let detail = dlerror().map { String(cString: $0) } ?? path
             throw NSHError("Could not load the local NSH bridge. Run Scripts/install-bridge.sh. \(detail)")
         }
         do {
             let runtime = try Native(library)
+            loadedPath = path
             loaded = runtime
             return runtime // AppKit classes registered by the runtime must stay loaded.
         } catch {

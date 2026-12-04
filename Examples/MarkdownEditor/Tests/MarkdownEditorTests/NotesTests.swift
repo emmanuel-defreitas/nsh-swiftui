@@ -1,0 +1,302 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import MarkdownEditor
+
+final class NotesTests: XCTestCase {
+    func testOpeningAnUnreadableLibraryPreservesItsBytes() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let original = Data("incomplete archive".utf8)
+        try original.write(to: file)
+        XCTAssertThrowsError(try NotesLibrary.open(at: file))
+        XCTAssertEqual(try Data(contentsOf: file), original)
+    }
+
+    @MainActor
+    func testEveryFileFormatHasMenuArtwork() throws {
+        for format in CodeLanguage.allCases {
+            let icon = try XCTUnwrap(Bundle.notesResources.image(forResource: "file-" + format.rawValue), format.title)
+            XCTAssertGreaterThan(icon.size.width, 0)
+            XCTAssertGreaterThan(icon.size.height, 0)
+        }
+    }
+
+    func testLegacyNoteOpensInDefaultFolder() throws {
+        let id = UUID()
+        let bytes = Data(#"{"selected":"\#(id)","notes":[{"id":"\#(id)","modified":0}]}"#.utf8)
+        let library = try JSONDecoder().decode(NotesLibrary.self, from: bytes)
+        let note = try XCTUnwrap(library.notes.first)
+        XCTAssertEqual(library.selected, id)
+        XCTAssertTrue(library.folders.isEmpty)
+        XCTAssertTrue(FolderSelection.notes.includes(note))
+        XCTAssertNil(note.language)
+        XCTAssertEqual(note.arguments.kind, "rich")
+    }
+
+    @MainActor
+    func testCodeNoteSearchMoveTrashAndReopen() async throws {
+        guard ProcessInfo.processInfo.environment["NSHUI_TEST_NATIVE"] == "1" else {
+            throw XCTSkip("Set NSHUI_TEST_NATIVE=1 to mount the bundled runtime.")
+        }
+        _ = NSApplication.shared
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("Notes.json")
+        let folder = NoteFolder(id: UUID(), name: "Work")
+        var code = Note(language: .rust)
+        let source = "fn main() {\n    // Find this line\n}"
+        code.content = .init(document: source, cursor: "[[1,4,1,4]]", title: "fn main() {", preview: "// Find this line")
+        try NotesLibrary(notes: [code], selected: code.id, folders: [folder]).write(to: file)
+
+        let model = try EditorView.ViewModel(file: file)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 480),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: EditorView(model: model))
+        window.makeKeyAndOrderFront(nil)
+        try await waitUntil { model.ready && window.firstResponder is NSTextView }
+        let restored = try await model.editor.request(Editor_Contract.save, .init())
+        XCTAssertEqual(restored.document, source)
+        XCTAssertEqual(restored.cursor, code.content?.cursor)
+        model.setLanguage(.swift)
+        model.move(to: folder.id)
+        model.setGroup(.folder(folder.id))
+        model.setSearch("find THIS")
+        XCTAssertEqual(model.visibleNotes.map(\.id), [code.id])
+        model.toggleTrash()
+        try await waitUntil { !model.busy && !model.hasSelection }
+        XCTAssertTrue(model.visibleNotes.isEmpty)
+        model.setGroup(.trash)
+        try await waitUntil { model.ready && !model.busy }
+        XCTAssertEqual(model.activeNote?.arguments.readOnly, true)
+        model.toggleTrash()
+        try await waitUntil { !model.busy && !model.hasSelection }
+
+        let saved = try NotesLibrary.open(at: file)
+        let note = try XCTUnwrap(saved.notes.first)
+        XCTAssertEqual(note.content?.document, source)
+        XCTAssertEqual(note.language, .swift)
+        XCTAssertEqual(note.folderID, folder.id)
+        XCTAssertNil(note.deletedAt)
+    }
+
+    @MainActor
+    func testCanvasAndCodeKeepIndependentDocumentsAcrossReopen() async throws {
+        guard ProcessInfo.processInfo.environment["NSHUI_TEST_NATIVE"] == "1" else {
+            throw XCTSkip("Set NSHUI_TEST_NATIVE=1 to mount the bundled runtime.")
+        }
+        _ = NSApplication.shared
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("Notes.json")
+        var note = Note(language: .canvas)
+        let line = "[[[1.0,2.0],[3.0,4.0]]]"
+        note.content = .init(document: line, cursor: "", title: "Canvas", preview: "1 stroke")
+        note.alternateContent = .init(document: "fn main() {}", cursor: "[[0,0,0,0]]", title: "fn main() {}", preview: "")
+        try NotesLibrary(notes: [note], selected: note.id).write(to: file)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 480),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let model = try EditorView.ViewModel(file: file)
+        window.contentView = NSHostingView(rootView: EditorView(model: model))
+        window.makeKeyAndOrderFront(nil)
+        try await waitUntil { model.ready && model.codePaneHeight > 100 }
+        model.setLanguage(.rust)
+        try await waitUntil { model.ready && !model.busy && model.activeNote?.language == .rust }
+        let code = try await model.editor.request(Editor_Contract.save, .init())
+        XCTAssertEqual(code.document, "fn main() {}")
+        let height = model.codePaneHeight
+        model.toggleConsole()
+        try await waitUntil { model.codePaneHeight > height + 60 }
+        model.toggleConsole()
+        try await waitUntil { abs(model.codePaneHeight - height) < 2 }
+        model.setLanguage(.canvas)
+        try await waitUntil { model.ready && !model.busy && model.activeNote?.language == .canvas }
+        window.contentView = nil
+
+        let reopened = try EditorView.ViewModel(file: file)
+        window.contentView = NSHostingView(rootView: EditorView(model: reopened))
+        try await waitUntil { reopened.ready }
+        let canvas = try await reopened.editor.request(Editor_Contract.save, .init())
+        let points = try JSONDecoder().decode([[[Double]]].self, from: Data(canvas.document.utf8))
+        XCTAssertEqual(points, [[[1, 2], [3, 4]]])
+        XCTAssertEqual(reopened.activeNote?.alternateContent?.document, code.document)
+    }
+
+    func testSampleDocumentsAreInstalledOnceAndRespectExistingSelection() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("Notes.json")
+        let existing = Note()
+        try NotesLibrary(notes: [existing], selected: existing.id).write(to: file)
+        var library = try NotesLibrary.open(at: file)
+        XCTAssertEqual(library.selected, existing.id)
+        let folder = try XCTUnwrap(library.folders.first { $0.name == "Examples" })
+        let samples = library.notes.filter { $0.folderID == folder.id }
+        XCTAssertEqual(samples.count, 3)
+        XCTAssertGreaterThan(try XCTUnwrap(samples.first { $0.language == nil }).plainText.count, 2800)
+        XCTAssertGreaterThan(try XCTUnwrap(samples.first { $0.language == .javascript }).plainText.components(separatedBy: "\n").count, 60)
+        let drawing = try XCTUnwrap(samples.first { $0.language == .canvas })
+        XCTAssertEqual(drawing.title, "The orchard plan")
+        library.notes.removeAll { $0.id == drawing.id }
+        try library.write(to: file)
+        XCTAssertEqual(try NotesLibrary.open(at: file).notes.map(\.id), library.notes.map(\.id))
+    }
+
+    @MainActor
+    func testCanvasToolbarEditsAndCreationFromCanvasShelf() async throws {
+        guard ProcessInfo.processInfo.environment["NSHUI_TEST_NATIVE"] == "1" else {
+            throw XCTSkip("Set NSHUI_TEST_NATIVE=1 to mount the bundled runtime.")
+        }
+        _ = NSApplication.shared
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("Notes.json")
+        let model = try EditorView.ViewModel(file: file)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 480),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: EditorView(model: model))
+        window.makeKeyAndOrderFront(nil)
+        try await waitUntil { model.ready }
+        model.setGroup(.canvases)
+        try await waitUntil { model.ready && model.activeNote?.language == .canvas }
+        let boardID = model.library.selected
+        func objects() async throws -> [[String: Any]] {
+            let value = try await model.editor.request(Editor_Contract.save, .init())
+            let array = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(value.document.utf8)) as? [Any])
+            return array.compactMap { $0 as? [String: Any] }
+        }
+        model.canvasCommand("shape", value: "diamond")
+        model.canvasCommand("border", value: "thick")
+        model.canvasCommand("fill", value: "ed7645")
+        let shapes = try await objects()
+        XCTAssertEqual(shapes.last?["kind"] as? String, "diamond")
+        XCTAssertEqual(shapes.last?["border"] as? Int, 5)
+        XCTAssertEqual(shapes.last?["fill"] as? Int, 0xed7645)
+        try await waitUntil { model.canvasFill == 0xed7645 }
+        model.canvasCommand("sticky", value: "Rain on Monday")
+        model.format(.undo)
+        let undone = try await objects()
+        XCTAssertEqual(undone.count, shapes.count)
+        model.format(.redo)
+        let redone = try await objects()
+        XCTAssertEqual(redone.last?["text"] as? String, "Rain on Monday")
+        model.create(language: nil)
+        try await waitUntil { model.ready && !model.busy && model.activeNote?.arguments.kind == "rich" }
+        XCTAssertTrue(model.group.includes(try XCTUnwrap(model.activeNote)))
+        let restored = try XCTUnwrap(try NotesLibrary.open(at: file).notes.first { $0.id == boardID })
+        XCTAssertTrue(restored.content?.document.contains("Rain on Monday") == true)
+    }
+
+    @MainActor
+    func testInsertSwitchAndReopen() async throws {
+        guard ProcessInfo.processInfo.environment["NSHUI_TEST_NATIVE"] == "1" else {
+            throw XCTSkip("Set NSHUI_TEST_NATIVE=1 with the bundled runtime built.")
+        }
+        _ = NSApplication.shared
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("Notes.json")
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 480),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        func mount(_ model: EditorView.ViewModel) {
+            window.contentView = NSHostingView(rootView: EditorView(model: model))
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
+
+        let model = try EditorView.ViewModel(file: file)
+        mount(model)
+        try await waitUntil { !model.components.isEmpty }
+        let originalCount = model.library.notes.count
+        let first = model.library.selected
+        try await model.insert(try XCTUnwrap(model.components.first { $0.id == "table" }))
+        let second = Note()
+        model.save(opening: second)
+        try await waitUntil { model.library.selected == second.id && !model.components.isEmpty }
+        try await model.insert(try XCTUnwrap(model.components.first { $0.id == "numbered" }))
+        model.select(first)
+        try await waitUntil { model.library.selected == first && !model.components.isEmpty }
+        let table = try await model.editor.request(Editor_Contract.save, .init())
+        XCTAssertTrue(table.document.contains(#""type":"table""#))
+        XCTAssertFalse(table.document.contains("orderedList"))
+        window.contentView = nil
+
+        let reopened = try EditorView.ViewModel(file: file)
+        XCTAssertEqual(reopened.library.selected, first)
+        XCTAssertEqual(reopened.library.notes.count, originalCount + 1)
+        mount(reopened)
+        try await waitUntil { !reopened.components.isEmpty }
+        let restored = try await reopened.editor.request(Editor_Contract.save, .init())
+        XCTAssertEqual(restored, table)
+        reopened.select(second.id)
+        try await waitUntil { reopened.library.selected == second.id && !reopened.components.isEmpty }
+        let list = try await reopened.editor.request(Editor_Contract.save, .init())
+        XCTAssertTrue(list.document.contains(#""type":"orderedList""#))
+        XCTAssertFalse(list.document.contains(#""type":"table""#))
+        window.contentView = nil
+    }
+
+    @MainActor
+    func testKeystrokesDuringTableMenuDismissalGoIntoFirstCell() async throws {
+        guard ProcessInfo.processInfo.environment["NSHUI_TEST_NATIVE"] == "1" else {
+            throw XCTSkip("Set NSHUI_TEST_NATIVE=1 with the bundled runtime built.")
+        }
+        _ = NSApplication.shared
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("Notes.json")
+        var note = Note()
+        note.content = .init(document: #"{"type":"doc","content":[{"type":"paragraph","content":[{"type":"text","text":"Before"}]}]}"#,
+                             cursor: #"{"type":"text","anchor":7,"head":7}"#, title: "Before", preview: "")
+        try NotesLibrary(notes: [note], selected: note.id).write(to: file)
+
+        let model = try EditorView.ViewModel(file: file)
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 480),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: EditorView(model: model))
+        window.makeKeyAndOrderFront(nil)
+        try await waitUntil { !model.components.isEmpty && window.firstResponder is NSTextView }
+
+        let input = try XCTUnwrap(InsertMenu.PendingInput(in: window))
+        func keyDown(_ key: String, code: UInt16) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code))
+        }
+        window.sendEvent(try keyDown("a", code: 0))
+        window.sendEvent(try keyDown("b", code: 11))
+        try await input.holdKeys {
+            try await model.insert(try XCTUnwrap(model.components.first { $0.id == "table" }))
+            NSApp.sendEvent(try keyDown("c", code: 8))
+        }
+        input.finish()
+
+        struct Node: Decodable {
+            let type: String
+            var content: [Node]?
+            var text: String?
+        }
+        let saved = try await model.editor.request(Editor_Contract.save, .init())
+        let doc = try JSONDecoder().decode(Node.self, from: Data(saved.document.utf8))
+        XCTAssertEqual(doc.content?.first?.content?.first?.text, "Before")
+        let table = try XCTUnwrap(doc.content?.first { $0.type == "table" })
+        let firstCell = try XCTUnwrap(table.content?.first?.content?.first)
+        XCTAssertEqual(firstCell.content?.first?.content?.first?.text, "abc")
+    }
+
+    @MainActor
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(6)
+        while !condition() {
+            guard ContinuousClock.now < deadline else { throw CocoaError(.coderValueNotFound) }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+    }
+}

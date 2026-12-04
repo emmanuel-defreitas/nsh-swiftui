@@ -1,8 +1,0 @@
-.build/
-.swiftpm/
-Sources/GalleryNotebook/GalleryModule/
-Sources/GalleryNotebook/Labels.json
-# Tuist-generated project (make gallery-project)
-*.xcodeproj/
-*.xcworkspace/
-Derived/

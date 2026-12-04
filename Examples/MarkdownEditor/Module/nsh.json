@@ -1,0 +1,21 @@
+{
+  "name": "Notes",
+  "id": "local.nsh.markdown-editor",
+  "entry": "App.tsx",
+  "theme": "../nsh-gallery-ui/theme.json",
+  "capabilities": {
+    "host": [
+      "editor.ready",
+      "editor.codePane",
+      "editor.canvasFill",
+      "editor.saveStatus",
+      "editor.inserted",
+      "editor.changed",
+      "editor.selection",
+      "editor.contextmenu",
+      "editor.snapshot",
+      "editor.fileCommand",
+      "editor.openLink"
+    ]
+  }
+}

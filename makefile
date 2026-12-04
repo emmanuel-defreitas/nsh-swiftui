@@ -34,34 +34,39 @@ clean: ## Remove build products.
 	@rm -rf .build $(DIST_DIR)
 
 # ── Examples ──────────────────────────────────────────────────────────────────
-# Gallery Notebook as a Tuist-generated Xcode project. Its GalleryModule and
-# Labels.json are gitignored build outputs staged by the example's prepare.py.
+# MarkdownEditor as a Tuist-generated Xcode project. Its GalleryModule
+# is a gitignored build output staged by the example's prepare.py.
 
-GALLERY_DIR     := Examples/GalleryNotebook
-GALLERY_DERIVED := $(GALLERY_DIR)/.build/xcode
-GALLERY_APP     := $(GALLERY_DERIVED)/Build/Products/Debug/GalleryNotebook.app
+EDITOR_DIR     := Examples/MarkdownEditor
+EDITOR_DERIVED := $(EDITOR_DIR)/.build/xcode
+EDITOR_APP     := $(EDITOR_DERIVED)/Build/Products/Debug/MarkdownEditor.app
 
-.PHONY: generate gallery-project gallery-build gallery-run gallery-clean
+.PHONY: generate markdown-editor-project markdown-editor-build markdown-editor-run markdown-editor-clean
 
-generate: gallery-build ## Generate and build Gallery Notebook, then open the project in Xcode.
-	@open -a Xcode "$(GALLERY_DIR)/GalleryNotebook.xcodeproj"
+generate: markdown-editor-build ## Generate and build MarkdownEditor, then open the project in Xcode.
+	@open -a Xcode "$(EDITOR_DIR)/MarkdownEditor.xcodeproj"
 
-gallery-project: ## Generate the Gallery Notebook Xcode workspace with Tuist.
-	@test -d $(GALLERY_DIR)/Sources/GalleryNotebook/GalleryModule \
-	  || { echo "Missing GalleryModule: stage it with $(GALLERY_DIR)/prepare.py first." >&2; exit 1; }
-	@cd $(GALLERY_DIR) && tuist generate --no-open
+markdown-editor-project: ## Generate the MarkdownEditor Xcode workspace with Tuist.
+	@python3 "$(EDITOR_DIR)/prepare.py"
+	@cd $(EDITOR_DIR) && tuist generate --no-open
 
-gallery-build: gallery-project ## Build the Gallery Notebook app (Debug) with xcodebuild.
-	@xcodebuild build -workspace $(GALLERY_DIR)/GalleryNotebook.xcworkspace \
-	  -scheme GalleryNotebook -configuration Debug -destination 'platform=macOS,arch=$(shell uname -m)' \
-	  -derivedDataPath $(GALLERY_DERIVED) -quiet
+markdown-editor-build: markdown-editor-project ## Build the MarkdownEditor app (Debug) with xcodebuild.
+	@xcodebuild build -workspace $(EDITOR_DIR)/MarkdownEditor.xcworkspace \
+	  -scheme MarkdownEditor -configuration Debug -destination 'platform=macOS,arch=$(shell uname -m)' \
+	  -derivedDataPath $(EDITOR_DERIVED) -quiet
 
-gallery-run: gallery-build ## Build and launch the Gallery Notebook app.
-	@open $(GALLERY_APP)
+markdown-editor-run: markdown-editor-build ## Build and launch the MarkdownEditor app.
+	@open $(EDITOR_APP)
 
-gallery-clean: ## Remove the generated Gallery Notebook project and its build products.
-	@rm -rf $(GALLERY_DIR)/GalleryNotebook.xcodeproj $(GALLERY_DIR)/GalleryNotebook.xcworkspace \
-	  $(GALLERY_DIR)/Derived $(GALLERY_DERIVED)
+markdown-editor-clean: ## Remove the generated MarkdownEditor project and its build products.
+	@rm -rf $(EDITOR_DIR)/MarkdownEditor.xcodeproj $(EDITOR_DIR)/MarkdownEditor.xcworkspace \
+	  $(EDITOR_DIR)/Derived $(EDITOR_DERIVED)
+
+.PHONY: gallery-project gallery-build gallery-run gallery-clean
+gallery-project: markdown-editor-project
+gallery-build: markdown-editor-build
+gallery-run: markdown-editor-run
+gallery-clean: markdown-editor-clean
 
 # ── Release pipeline ──────────────────────────────────────────────────────────
 # The branch model lives in .github/WORKFLOW.md. Every CI step is one target

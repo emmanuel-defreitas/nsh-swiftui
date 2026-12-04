@@ -24,7 +24,7 @@ public final class NSHSession<Module: NSHContract> {
 
     func mount() throws -> NSView {
         guard instance == nil else { throw NSHError("This session already has a mounted view. Make a session for each pane.") }
-        let runtime = try Native.load()
+        let runtime = try Native.load(runtimeLibrary: bundle.runtimeLibrary)
         let id = Native.nextID()
         let (handle, view) = try runtime.mount(bundle, arguments: arguments, id: id)
         native = runtime

@@ -1,0 +1,40 @@
+import NSHUI
+
+enum Editor_Contract: NSHContract {
+    struct Arguments: Encodable {
+        var document: String?
+        var cursor: String?
+        var kind = "rich"
+        var language: String?
+        var readOnly = false
+        var autoFocus = true
+        var consoleVisible = true
+    }
+    struct FileCommand: Decodable {
+        enum Action: String, Decodable { case new, newCode, save }
+        let action: Action
+    }
+    static let fileCommand = NSHEvent<Self, FileCommand>("editor.fileCommand")
+    struct Empty: Codable {}
+    struct CodePane: Decodable { let height: Double }
+    struct CanvasFill: Decodable { let rgb: Int? }
+    static let canvasFill = NSHEvent<Self, CanvasFill>("editor.canvasFill")
+    struct SaveStatus: Encodable { let message: String }
+    static let codePane = NSHEvent<Self, CodePane>("editor.codePane")
+    static let saveStatus = NSHCommand<Self, SaveStatus>("editor.saveStatus")
+    struct OpenLink: Decodable { let href: String }
+    static let openLink = NSHEvent<Self, OpenLink>("editor.openLink")
+    struct Component: Codable, Identifiable, Sendable {
+        let id, group, title: String
+    }
+    struct Ready: Decodable { let components: [Component] }
+    struct Insert: Encodable { let id: String }
+
+    static let ready = NSHEvent<Self, Ready>("editor.ready")
+    static let insert = NSHRequest<Self, Insert, Empty>("editor.insert", reply: "editor.inserted")
+    static let format = NSHCommand<Self, Edit>("editor.format")
+    static let changed = NSHEvent<Self, Snapshot>("editor.changed")
+    static let save = NSHRequest<Self, Empty, Snapshot>("editor.save", reply: "editor.snapshot")
+    static let selection = NSHEvent<Self, SelectionChange>("editor.selection")
+    static let contextMenu = NSHEvent<Self, ContextClick>("editor.contextmenu")
+}
