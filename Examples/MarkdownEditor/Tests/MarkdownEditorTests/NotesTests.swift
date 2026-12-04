@@ -31,7 +31,17 @@ final class NotesTests: XCTestCase {
         XCTAssertTrue(library.folders.isEmpty)
         XCTAssertTrue(FolderSelection.notes.includes(note))
         XCTAssertNil(note.language)
+        XCTAssertEqual(note.type, .note)
         XCTAssertEqual(note.arguments.kind, "rich")
+    }
+
+    func testLegacyCodeAndCanvasNotesUseTheirSavedLanguage() throws {
+        for (language, expected) in [(CodeLanguage.javascript, NoteType.code), (.canvas, .canvas)] {
+            let bytes = Data(#"{"id":"\#(UUID())","modified":0,"language":"\#(language.rawValue)"}"#.utf8)
+            let note = try JSONDecoder().decode(Note.self, from: bytes)
+            XCTAssertEqual(note.type, expected)
+            XCTAssertEqual(note.arguments.kind, expected.rawValue)
+        }
     }
 
     @MainActor

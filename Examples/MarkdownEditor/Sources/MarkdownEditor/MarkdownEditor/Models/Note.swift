@@ -44,13 +44,19 @@ struct Note: Codable, Identifiable {
     var content: Editor_Contract.Snapshot?
     var alternateContent: Editor_Contract.Snapshot?
     var folderID: UUID?
-    var type: NoteType = .note
     var language: CodeLanguage?
     var deletedAt: Date?
 
-    init(_ type: NoteType = .note, folderID: UUID? = nil, language: CodeLanguage? = nil) {
+    var type: NoteType {
+        switch language {
+        case nil: .note
+        case .canvas: .canvas
+        default: .code
+        }
+    }
+
+    init(folderID: UUID? = nil, language: CodeLanguage? = nil) {
         id = UUID()
-        self.type = type
         modified = Date()
         self.folderID = folderID
         self.language = language
@@ -80,7 +86,7 @@ struct Note: Codable, Identifiable {
     }
 
     var arguments: Editor_Contract.Arguments {
-        .init(document: content?.document, cursor: content?.cursor, kind: language == .canvas ? "canvas" : (language == nil ? "rich" : "code"),
+        .init(document: content?.document, cursor: content?.cursor, kind: type == .note ? "rich" : type.rawValue,
               language: language?.rawValue, readOnly: deletedAt != nil)
     }
 }
