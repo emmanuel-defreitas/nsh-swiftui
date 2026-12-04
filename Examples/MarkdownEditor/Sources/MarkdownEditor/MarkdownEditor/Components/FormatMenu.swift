@@ -19,8 +19,12 @@ struct FormatMenu: View {
             Menu {
                 ForEach(TextColor.allCases) { color in
                     Toggle(isOn: .init(get: { model.selection?.color == color.rawValue }, set: { _ in model.color(color) })) {
-                        Label(label(color.rawValue), systemImage: "circle.fill")
-                    }.labelStyle(.titleAndIcon).tint(color.swatch)
+                        Label {
+                            Text(label(color.rawValue))
+                        } icon: {
+                            if let image = color.menuIcon { Image(nsImage: image) }
+                        }
+                    }.labelStyle(.titleAndIcon)
                 }
                 Divider()
                 Toggle(isOn: .init(get: { model.selection?.color == nil }, set: { _ in model.color(nil) })) { Label(label("default"), systemImage: "circle") }

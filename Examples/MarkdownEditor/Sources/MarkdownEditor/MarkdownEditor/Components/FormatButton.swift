@@ -11,7 +11,6 @@ struct FormatButton: NSViewRepresentable {
         let button = NSPopUpButton(frame: .zero, pullsDown: false)
         button.isBordered = false
         button.font = .systemFont(ofSize: 12, weight: .medium)
-        button.contentTintColor = NSColor(NotesTheme.citrus)
         button.target = context.coordinator
         button.action = #selector(Coordinator.pick(_:))
         button.toolTip = "Change file format"

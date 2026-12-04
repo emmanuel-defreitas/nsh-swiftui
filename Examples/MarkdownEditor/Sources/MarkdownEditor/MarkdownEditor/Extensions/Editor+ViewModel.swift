@@ -11,6 +11,7 @@ extension EditorView {
         private(set) var library: NotesLibrary
         private(set) var editor: NSHSession<Editor_Contract>
         var canvasSelection = Editor_Contract.CanvasSelection()
+        var history = Editor_Contract.History()
         var codePaneHeight: CGFloat = 0
         private(set) var consoleVisible = true
         private(set) var markdownVisible = true
@@ -340,6 +341,7 @@ extension EditorView {
                         arguments.markdownVisible = markdownVisible
                         let session = try bundle.makeSession(arguments: arguments)
                         try writeLibrary(updated)
+                        history = .init()
                         canvasSelection = .init()
                         codePaneHeight = 0
                         selection = nil
@@ -370,6 +372,12 @@ extension EditorView {
         }
 
         func allows(_ action: String) -> Bool { selection?.available.contains(action) == true }
+        func allowsHistory(_ action: Format) -> Bool {
+            guard ready, !busy, let note = activeNote, note.deletedAt == nil else { return false }
+            if note.language == nil { return allows(action.rawValue) }
+            return action == .undo ? history.undo : history.redo
+        }
+
         func format(_ action: Format) { send(.init(action: action.rawValue)) }
         func color(_ color: TextColor?) { send(.init(action: "color", value: color?.rawValue ?? "default")) }
 
@@ -395,7 +403,7 @@ extension EditorView {
                 let symbol = Format(rawValue: edit.action)?.symbol ?? (edit.value == "default" ? "circle" : "circle.fill")
                 item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
                 if let color = edit.value.flatMap(TextColor.init(rawValue:)) {
-                    item.image = item.image?.withSymbolConfiguration(.init(paletteColors: [NSColor(color.swatch)]))
+                    item.image = color.menuIcon
                 }
                 item.target = self.menuTarget
                 item.representedObject = edit

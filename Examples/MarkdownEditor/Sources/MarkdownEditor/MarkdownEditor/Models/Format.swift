@@ -62,6 +62,11 @@ enum Format: String, CaseIterable, Identifiable {
 enum TextColor: String, CaseIterable, Identifiable {
     case gray, red, orange, green, blue, purple
     var id: Self { self }
+    var menuIcon: NSImage? {
+        NSImage(systemSymbolName: "circle.inset.filled", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(paletteColors: [NSColor(swatch), .labelColor]))
+    }
+
     var swatch: Color {
         switch self {
         case .gray: .gray

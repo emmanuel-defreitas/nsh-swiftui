@@ -93,13 +93,14 @@
  /** One row of a block's menu. */
  function MenuRow(props: { icon: LucideIconName; label: string; tone?: string; onPress: () => void }) {
    return (
-@@ -623,7 +567,8 @@
+@@ -623,7 +567,9 @@
    const range = signal<{ anchor: number; head: number } | null>(null);
    // While the run itself is being moved or copied: the change keeps it selected.
    let moving = false;
 -  const editor = createRichEditor({ extensions: [StarterKit, TableKit, callout, columns, column, toggle, toggleTitle, toggleBody, slash, blockRange, blockKeys], content: DOC, format: "markdown" });
 +  const syncScroll = noteScroll();
-+  const editor = createRichEditor({ extensions: [StarterKit.configure({ image: false }), noteImage, TableKit, callout, columns, column, toggle, toggleTitle, toggleBody, slash, blockRange, blockKeys], ...initialState() });
++  const contentWidth = signal(1);
++  const editor = createRichEditor({ extensions: [StarterKit.configure({ image: false }), noteImage(contentWidth), TableKit, callout, columns, column, toggle, toggleTitle, toggleBody, slash, blockRange, blockKeys], ...initialState() });
    // What the parts read: the revision follows every change of the document and the selection.
    const revision = signal(editor.revision);
 
@@ -232,7 +233,7 @@
      if (key === "Mod-k") return link.edit();
      // Escape selects the caret's block whole, as in Notion: Backspace then deletes it, and typing replaces it.
      if (key === "Escape") {
-@@ -1094,102 +1131,36 @@
+@@ -1094,102 +1131,37 @@
      if (page) menu.set({ ...h, x: page.x - (h.left - h.x), y: page.y });
    };
 
@@ -330,6 +331,7 @@
        >
          <RichEditor
 +          {...syncScroll.editor}
++          onContentSizeChange={e => { if (e.contentSize.width > 0 && e.contentSize.width !== contentWidth()) contentWidth.set(e.contentSize.width); }}
            testID="block-document"
            editor={editor}
 -          accessibilityLabel="Document"

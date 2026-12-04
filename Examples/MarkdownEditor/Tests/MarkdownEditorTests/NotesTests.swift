@@ -17,6 +17,7 @@ final class NotesTests: XCTestCase {
     func testEveryFileFormatHasMenuArtwork() throws {
         for format in CodeLanguage.allCases {
             let icon = try XCTUnwrap(Bundle.notesResources.image(forResource: "file-" + format.rawValue), format.title)
+            XCTAssertTrue(icon.isTemplate, "\(format.title) must follow the highlighted menu foreground")
             XCTAssertGreaterThan(icon.size.width, 0)
             XCTAssertGreaterThan(icon.size.height, 0)
         }
@@ -70,6 +71,18 @@ final class NotesTests: XCTestCase {
         let restored = try await model.editor.request(Editor_Contract.save, .init())
         XCTAssertEqual(restored.document, source)
         XCTAssertEqual(restored.cursor, code.content?.cursor)
+        XCTAssertFalse(model.allowsHistory(.undo))
+        let input = try XCTUnwrap(window.firstResponder as? NSTextView)
+        input.insertText("changed", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await waitUntil { model.allowsHistory(.undo) }
+        let edited = try await model.editor.request(Editor_Contract.save, .init())
+        XCTAssertNotEqual(edited.document, source)
+        model.format(.undo)
+        try await waitUntil { model.allowsHistory(.redo) && model.activeNote?.content?.document == source }
+        model.format(.redo)
+        try await waitUntil { model.activeNote?.content?.document == edited.document }
+        model.format(.undo)
+        try await waitUntil { model.activeNote?.content?.document == source }
         model.setLanguage(.swift)
         model.move(to: folder.id)
         model.setGroup(.folder(folder.id))
@@ -256,9 +269,11 @@ final class NotesTests: XCTestCase {
         XCTAssertEqual(shapes.last?["fill"] as? Int, 0xed7645)
         try await waitUntil { model.canvasSelection.rgb == 0xed7645 }
         model.canvasCommand("sticky", value: "Rain on Monday")
+        try await waitUntil { model.allowsHistory(.undo) }
         model.format(.undo)
         let undone = try await objects()
         XCTAssertEqual(undone.count, shapes.count)
+        try await waitUntil { model.allowsHistory(.redo) }
         model.format(.redo)
         let redone = try await objects()
         XCTAssertEqual(redone.last?["text"] as? String, "Rain on Monday")
@@ -304,6 +319,7 @@ final class NotesTests: XCTestCase {
 
         let model = try EditorView.ViewModel(file: file)
         mount(model)
+        window.makeKeyAndOrderFront(nil)
         try await waitUntil { !model.components.isEmpty }
         let exported = try await model.editor.request(Editor_Contract.markdown, .init())
         XCTAssertTrue(exported.markdown.contains("# The pocket orchard"))
@@ -315,11 +331,29 @@ final class NotesTests: XCTestCase {
         try await waitUntil { model.library.selected == second.id && !model.components.isEmpty }
         let image = try XCTUnwrap(model.components.first { $0.id == "image" })
         let url = directory.appendingPathComponent("Orchard.png")
-        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2,
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 4, pixelsHigh: 2,
                                       bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
                                       colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
         try XCTUnwrap(bitmap?.representation(using: .png, properties: [:])).write(to: url)
         try await model.insert(image, imageURL: url)
+        func imageView(in view: NSView) -> NSView? {
+            if view.accessibilityLabel() == "Orchard" { return view }
+            for child in view.subviews {
+                if let match = imageView(in: child) { return match }
+            }
+            return nil
+        }
+        let root = try XCTUnwrap(window.contentView)
+        try await waitUntil { (imageView(in: root)?.bounds.width ?? 0) > 100 }
+        let imageView = try XCTUnwrap(imageView(in: root))
+        let splitWidth = imageView.bounds.width
+        XCTAssertEqual(imageView.bounds.height, splitWidth / 2, accuracy: 1)
+        model.setMarkdownVisible(false)
+        try await waitUntil { abs(imageView.bounds.width - (root.bounds.width - 104)) <= 1 }
+        XCTAssertGreaterThan(imageView.bounds.width, splitWidth + 100)
+        XCTAssertEqual(imageView.bounds.height, imageView.bounds.width / 2, accuracy: 1)
+        model.setMarkdownVisible(true)
+        try await waitUntil { abs(imageView.bounds.width - splitWidth) <= 1 }
         let imageSnapshot = try await model.editor.request(Editor_Contract.save, .init())
         XCTAssertTrue(imageSnapshot.document.contains("data:image/png;base64,"))
         XCTAssertNil(ImagePreview.legacyPreviews(in: imageSnapshot.document))
@@ -327,6 +361,14 @@ final class NotesTests: XCTestCase {
         let withImage = try await model.editor.request(Editor_Contract.markdown, .init())
         XCTAssertTrue(withImage.markdown.contains("![Orchard]("))
         XCTAssertTrue(withImage.markdown.contains("Orchard.png"))
+        try await waitUntil { model.allowsHistory(.undo) }
+        model.format(.undo)
+        try await waitUntil { model.allowsHistory(.redo) }
+        let withoutImage = try await model.editor.request(Editor_Contract.markdown, .init())
+        XCTAssertFalse(withoutImage.markdown.contains("Orchard.png"))
+        model.format(.redo)
+        let restoredImage = try await model.editor.request(Editor_Contract.markdown, .init())
+        XCTAssertEqual(restoredImage.markdown, withImage.markdown)
         try await model.insert(try XCTUnwrap(model.components.first { $0.id == "numbered" }))
         model.select(first)
         try await waitUntil { model.library.selected == first && !model.components.isEmpty }

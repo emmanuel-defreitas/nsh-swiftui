@@ -67,18 +67,20 @@ struct Sidebar: View {
     private func row(_ group: FolderSelection, _ title: String, _ symbol: String) -> some View {
         let active = listFocused && windowState != .inactive && model.group == group
         let ink: Color = scheme == .dark ? .black : .white
+        // The selected row can use the accent as its fill. Give its accent glyph an opaque backing.
+        let iconBackground = model.group == group ? NotesTheme.sidebar : NotesTheme.citrus.opacity(0.24)
         let count = model.library.notes.filter(group.includes).count
         return HStack(spacing: 7) {
             if group == .code {
                 ZStack {
-                    Circle().fill((active ? ink : NotesTheme.citrus).opacity(0.24))
+                    Circle().fill(iconBackground)
                     Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(active ? ink : NotesTheme.citrus)
+                        .foregroundStyle(NotesTheme.citrus)
                 }.frame(width: 19, height: 19)
             } else {
                 Image(systemName: symbol).font(.system(size: 19))
                     .symbolRenderingMode(.palette)
-                    .foregroundStyle(active ? ink : NotesTheme.citrus, (active ? ink : NotesTheme.citrus).opacity(0.24))
+                    .foregroundStyle(NotesTheme.citrus, iconBackground)
                     .frame(width: 19)
             }
             Text(title).lineLimit(1).foregroundStyle(active ? ink : .primary)

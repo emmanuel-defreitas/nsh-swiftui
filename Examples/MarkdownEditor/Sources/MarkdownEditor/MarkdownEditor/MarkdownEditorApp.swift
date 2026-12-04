@@ -6,6 +6,7 @@ struct MarkdownEditorApp: App {
     @NSApplicationDelegateAdaptor(Delegate.self) private var delegate
     @State private var model: EditorView.ViewModel?
     @State private var failure: String?
+    @State private var editingField = false
 
     final class Delegate: NSObject, NSApplicationDelegate {
         func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -39,6 +40,15 @@ struct MarkdownEditorApp: App {
                 }
             }
             .frame(minWidth: 880, minHeight: 440)
+            .focusedSceneValue(\.noteHistory, editingField ? nil : model)
+            .onReceive(NotificationCenter.default.publisher(for: NSControl.textDidBeginEditingNotification)) { event in
+                guard let control = event.object as? NSControl,
+                      let editor = control.currentEditor() as? NSTextView, editor.isFieldEditor else { return }
+                editingField = true
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSControl.textDidEndEditingNotification)) { _ in
+                editingField = false
+            }
             .task {
                 guard model == nil, failure == nil else { return }
                 do { model = try EditorView.ViewModel() } catch { failure = error.localizedDescription }
@@ -66,6 +76,7 @@ struct MarkdownEditorApp: App {
                     .labelStyle(.titleAndIcon)
                     .disabled(model?.canCreate != true)
             }
+            NoteHistoryCommands()
             CommandGroup(after: .textEditing) {
                 Button("Find Notes", systemImage: "magnifyingglass") {
                     model?.findingNotes = true
@@ -77,6 +88,36 @@ struct MarkdownEditorApp: App {
                     .labelStyle(.titleAndIcon)
                     .keyboardShortcut("s")
                     .disabled(model?.ready != true || model?.busy == true)
+            }
+        }
+    }
+}
+
+private struct NoteHistoryKey: FocusedValueKey {
+    typealias Value = EditorView.ViewModel
+}
+
+private extension FocusedValues {
+    var noteHistory: EditorView.ViewModel? {
+        get { self[NoteHistoryKey.self] }
+        set { self[NoteHistoryKey.self] = newValue }
+    }
+}
+
+private struct NoteHistoryCommands: Commands {
+    @FocusedValue(\.noteHistory) private var model
+
+    var body: some Commands {
+        if let model {
+            CommandGroup(replacing: .undoRedo) {
+                ForEach(Format.history) { action in
+                    Button(label(action.rawValue), systemImage: action.symbol) {
+                        model.format(action)
+                    }
+                    .labelStyle(.titleAndIcon)
+                    .keyboardShortcut("z", modifiers: action == .undo ? .command : [.command, .shift])
+                    .disabled(!model.allowsHistory(action))
+                }
             }
         }
     }

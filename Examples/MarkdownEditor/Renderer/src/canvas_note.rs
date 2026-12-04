@@ -413,6 +413,14 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
         })
     })));
     effect(move || host_post("editor.canvasSelection", selection_state.get().unwrap_or_else(|| json!({}))));
+    let history_state = computed(move || (
+        undo.with(|stack| !stack.is_empty()) || before.with(Option::is_some),
+        redo.with(|stack| !stack.is_empty()) && before.with(Option::is_none),
+    ));
+    effect(move || {
+        let (undo, redo) = history_state.get();
+        host_post("editor.history", json!({"undo": undo, "redo": redo}));
+    });
     let picker_open = signal(false);
     let apply_fill = move |color: u32| {
         if let Some(index) = selected.get() {

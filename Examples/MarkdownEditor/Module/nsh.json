@@ -8,6 +8,7 @@
     "host": [
       "editor.ready",
       "editor.codePane",
+      "editor.history",
       "editor.canvasSelection",
       "editor.canvasTool",
       "editor.saveStatus",

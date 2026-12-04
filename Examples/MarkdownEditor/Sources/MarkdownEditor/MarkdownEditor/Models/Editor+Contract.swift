@@ -19,6 +19,11 @@ enum Editor_Contract: NSHContract {
     }
     static let fileCommand = NSHEvent<Self, FileCommand>("editor.fileCommand")
     struct Empty: Codable {}
+    struct History: Decodable {
+        var undo = false
+        var redo = false
+    }
+    static let history = NSHEvent<Self, History>("editor.history")
     struct CodePane: Decodable { let height: Double }
     struct CanvasSelection: Decodable {
         enum Kind: String, Decodable { case shape, text, sticky, stroke }

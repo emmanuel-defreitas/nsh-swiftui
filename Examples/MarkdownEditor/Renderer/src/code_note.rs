@@ -118,7 +118,10 @@ fn CodeNote(props: CodeProps) -> impl IntoElement {
         .on_change(move |value: &SharedString| {
             source.set(value.clone());
             save_status.set("Saving…".to_owned());
-            let selections = ed.api::<EditorApi>().map(|api| api.selections()).unwrap_or_default();
+            let selections = ed.api::<EditorApi>().map(|api| {
+                host_post("editor.history", json!({"undo": api.can_undo(), "redo": api.can_redo()}));
+                api.selections()
+            }).unwrap_or_default();
             host_post("editor.changed", snapshot(value.as_ref(), &selections));
         })
         .size_full();

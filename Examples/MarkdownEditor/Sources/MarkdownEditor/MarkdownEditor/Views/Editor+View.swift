@@ -36,6 +36,7 @@ struct EditorView: View {
             MenuAnchor(model: model)
             NSHView(session: session)
                 .on(Editor_Contract.ready) { if model.editor === session { model.mounted($0) } }
+                .on(Editor_Contract.history) { if model.editor === session { model.history = $0 } }
                 .on(Editor_Contract.canvasSelection) { selection in
                     if model.editor === session { model.canvasSelection = selection }
                 }
