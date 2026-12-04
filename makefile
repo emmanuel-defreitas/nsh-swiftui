@@ -79,8 +79,8 @@ ci: version-check test ## Test the macOS package and compile an optimized build.
 	@swift build -c release
 
 pack: version-check ## Archive committed sources and write a SHA-256 checksum.
-	@set -eu; v="$$(cat VERSION)"; mkdir -p "$(DIST_DIR)"; \
-	 swift package archive-source --output "$(DIST_DIR)/nsh-swiftui-$$v.zip"; \
+	@set -eu; v="$$(git show HEAD:VERSION)"; mkdir -p "$(DIST_DIR)"; \
+	 git archive --format=zip --prefix=nsh-swiftui/ -o "$(DIST_DIR)/nsh-swiftui-$$v.zip" HEAD; \
 	 (cd "$(DIST_DIR)" && shasum -a 256 "nsh-swiftui-$$v.zip" > "nsh-swiftui-$$v.zip.sha256")
 
 pkg-version: version-check ## Print the Swift package release version.
