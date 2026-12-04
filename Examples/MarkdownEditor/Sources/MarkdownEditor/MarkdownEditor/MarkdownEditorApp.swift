@@ -48,27 +48,33 @@ struct MarkdownEditorApp: App {
         .defaultSize(width: 1250, height: 720)
         .commands {
             CommandGroup(replacing: .toolbar) {
-                Button("Customize Toolbar…") { model?.customizeToolbar() }
+                Button("Customize Toolbar…", systemImage: "slider.horizontal.3") { model?.customizeToolbar() }
+                    .labelStyle(.titleAndIcon)
             }
             CommandGroup(replacing: .newItem) {
-                Button("New Note") { model?.create(language: nil) }
+                Button("Note", systemImage: "note.text") { model?.create(language: nil) }
                     .keyboardShortcut("n")
+                    .labelStyle(.titleAndIcon)
                     .disabled(model?.canCreate != true)
             }
             CommandGroup(after: .newItem) {
-                Button("New Canvas") { model?.create(language: .canvas) }
+                Button("Canvas", systemImage: "pencil.and.scribble") { model?.create(language: .canvas) }
+                    .labelStyle(.titleAndIcon)
                     .disabled(model?.canCreate != true)
-                Button("New Code Note") { model?.create(language: .rust) }
+                Button("Code Note", systemImage: "chevron.left.forwardslash.chevron.right") { model?.create(language: .rust) }
                     .keyboardShortcut("n", modifiers: [.command, .shift])
+                    .labelStyle(.titleAndIcon)
                     .disabled(model?.canCreate != true)
             }
             CommandGroup(after: .textEditing) {
-                Button("Search Notes") {
+                Button("Find Notes", systemImage: "magnifyingglass") {
+                    model?.findingNotes = true
                     if let field = model?.searchField { field.window?.makeFirstResponder(field) }
-                }.keyboardShortcut("f")
+                }.labelStyle(.titleAndIcon).keyboardShortcut("f")
             }
             CommandGroup(replacing: .saveItem) {
-                Button("Save Note") { model?.save() }
+                Button("Save", systemImage: "square.and.arrow.down") { model?.save() }
+                    .labelStyle(.titleAndIcon)
                     .keyboardShortcut("s")
                     .disabled(model?.ready != true || model?.busy == true)
             }

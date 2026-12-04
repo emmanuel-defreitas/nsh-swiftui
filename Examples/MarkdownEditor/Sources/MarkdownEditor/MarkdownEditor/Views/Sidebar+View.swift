@@ -26,11 +26,12 @@ struct Sidebar: View {
         .navigationSplitViewColumnWidth(min: 145, ideal: 190, max: 290)
         .toolbar {
             ToolbarItem(id: "folders.new") {
-                Button { name = ""; addingFolder = true } label: { Label("New Folder", systemImage: "folder.badge.plus") }
-                    .help("New Folder")
+                Button { name = ""; addingFolder = true } label: { Label("Folder", systemImage: "folder.badge.plus") }
+                    .buttonBorderShape(.circle)
+                    .help("Add a folder")
             }
         }
-        .alert("New Folder", isPresented: $addingFolder) {
+        .alert("Folder", isPresented: $addingFolder) {
             TextField("Folder name", text: $name)
             Button("Cancel", role: .cancel) {}
             Button("Create") { model.addFolder(named: name) }
@@ -106,15 +107,21 @@ struct NoteList: View {
             if let id = ids.first, let note = model.library.notes.first(where: { $0.id == id }) {
                 if note.deletedAt == nil {
                     Menu {
-                        Button("Notes") { model.move(id, to: nil) }
+                        Button("Notes", systemImage: "folder") { model.move(id, to: nil) }
+                            .labelStyle(.titleAndIcon)
                         ForEach(model.library.folders) { folder in
-                            Button(folder.name) { model.move(id, to: folder.id) }
+                            Button(folder.name, systemImage: "folder") { model.move(id, to: folder.id) }
+                                .labelStyle(.titleAndIcon)
                         }
                     } label: { Label("Move", systemImage: "folder") }
+                        .labelStyle(.titleAndIcon)
                     Button("Duplicate", systemImage: "plus.square.on.square") { model.duplicate(id) }
+                        .labelStyle(.titleAndIcon)
                     Button("Remove", systemImage: "trash") { model.toggleTrash(id) }
+                        .labelStyle(.titleAndIcon)
                 } else {
                     Button("Restore", systemImage: "arrow.uturn.backward") { model.toggleTrash(id) }
+                        .labelStyle(.titleAndIcon)
                 }
             }
         }
@@ -124,6 +131,18 @@ struct NoteList: View {
         .navigationTitle(Text(model.groupName))
         .navigationSubtitle( Text(model.visibleNotes.count  == 1 ? "1 note" : "\(model.visibleNotes.count) notes"))
         .background(NotesTheme.chrome.ignoresSafeArea())
+        .safeAreaInset(edge: .top) {
+            if model.findingNotes {
+                HStack {
+                    NotesSearchField(model: model)
+                    Button("Done") {
+                        model.findingNotes = false
+                        model.setSearch("")
+                    }
+                }
+                .padding(8)
+            }
+        }
         .overlay { if notes.isEmpty { Text(model.search.isEmpty ? "No notes" : "No results").foregroundStyle(.secondary) } }
         .navigationSplitViewColumnWidth(min: 200, ideal: 265, max: 420)
 //        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnWidth = $0 }
@@ -131,12 +150,16 @@ struct NoteList: View {
 
             ToolbarItem(id: "notes.create", placement: .primaryAction) {
                 Menu {
-                    Button("New Note", systemImage: "note.text") { model.create(language: nil) }
-                    Button("New Canvas", systemImage: "pencil.and.scribble") { model.create(language: .canvas) }
-                    Button("New Code Note", systemImage: "chevron.left.forwardslash.chevron.right") { model.create(language: .rust) }
-                } label: { Label("New Note", systemImage: "square.and.pencil") }
+                    Button("Note", systemImage: "note.text") { model.create(language: nil) }
+                        .labelStyle(.titleAndIcon)
+                    Button("Canvas", systemImage: "pencil.and.scribble") { model.create(language: .canvas) }
+                        .labelStyle(.titleAndIcon)
+                    Button("Code Note", systemImage: "chevron.left.forwardslash.chevron.right") { model.create(language: .rust) }
+                        .labelStyle(.titleAndIcon)
+                } label: { Label("Note", systemImage: "square.and.pencil") }
                 primaryAction: { model.create(language: nil) }
 
+                .buttonBorderShape(.circle)
                 .disabled(!model.canCreate)
                 .help("Create a note, canvas, or code document")
             }

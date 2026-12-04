@@ -51,6 +51,15 @@
 
  // --- The blocks ------------------------------------------------------------
 
+@@ -129,7 +97,7 @@
+
+ const BLOCK_TITLES = new Map(BLOCKS.map((b) => [b.id, b]));
+ /** The blocks of the floating toolbar (the others are in the `/` menu). */
+-const BAR_BLOCKS = ["h1", "h2", "h3", "bullet", "todo"].map((id) => BLOCK_TITLES.get(id)!);
++const BAR_BLOCKS = ["h1", "h2", "h3", "bullet", "todo", "text"].map((id) => BLOCK_TITLES.get(id)!);
+
+ const MARKS: { icon: LucideIconName; label: string; name: string; toggle: string }[] = [
+   { icon: "bold", label: "Bold", name: "bold", toggle: "toggleBold" },
 @@ -561,31 +529,6 @@
    );
  }
@@ -104,7 +113,7 @@
 
    const sync = () => {
      revision.set(editor.revision);
-@@ -731,11 +672,99 @@
+@@ -731,11 +672,100 @@
      }
      const sel = editor.selection;
      if (range() && sel.type !== "node") selectRange(null);
@@ -179,9 +188,9 @@
 +        !/^(https?:\/\/|mailto:)\S+$/i.test(url)) return false;
 +    return editor.run(command("setLink", { href: url }));
 +  });
-+  connectNote(editor, BLOCKS, (id) => {
++  connectNote(editor, [...BLOCKS, { id: "image", group: "Insert", title: "Image" }], (id, imageURL, alt) => {
 +    const block = BLOCK_TITLES.get(id);
-+    if (!block) return;
++    if (!block && !(id === "image" && imageURL)) return;
 +    // Keep the current block intact. Reuse an empty paragraph, or add a sibling below.
 +    const position = editor.selection.head ?? editor.selection.anchor ?? 0;
 +    const top = blocksAround(editor, position).at(-1);
@@ -191,7 +200,8 @@
 +      const end = node ? blockEnd(editor, start) : position;
 +      if (!editor.run(chain([insertContentAt(end, { type: "paragraph" }), setTextSelection(end + 1)]))) return;
 +    }
-+    convert(block);
++    if (block) convert(block);
++    else editor.run(command("setImage", { src: imageURL!, alt: alt ?? "" }));
 +    editor.focus();
 +  });
 +  const contextMenu = (point: { x: number; y: number }) => {
@@ -206,7 +216,7 @@
    const padCode = () =>
      editor.setDecorations(
        "codePads",
-@@ -937,7 +966,12 @@
+@@ -937,7 +967,12 @@
      const head = editor.selection.head;
      return head == null ? null : (handleTarget(editor, head)?.start ?? null);
    };
@@ -220,7 +230,7 @@
      if (key === "Mod-k") return link.edit();
      // Escape selects the caret's block whole, as in Notion: Backspace then deletes it, and typing replaces it.
      if (key === "Escape") {
-@@ -1094,98 +1128,31 @@
+@@ -1094,102 +1129,35 @@
      if (page) menu.set({ ...h, x: page.x - (h.left - h.x), y: page.y });
    };
 
@@ -327,16 +337,26 @@
            style={{ flex: 1 }}
            classes={{
              ...richEditorClasses,
-@@ -1199,7 +1166,7 @@
+-            content: pointer ? "gap-3 pl-16 pr-10 py-8" : "gap-3 px-5 py-6",
++            content: pointer ? "gap-4 pl-16 pr-10 py-8" : "gap-4 px-5 py-6",
+             // A block the handle took, and the line it will drop on.
+             // A rule sits as close to its neighbors as they do to each other (the document's gap is around it too).
+             marks: {
+@@ -1199,7 +1167,12 @@
                code: "font-mono text-sm bg-muted",
                ...Object.fromEntries(TEXT_COLORS.map((c) => [`textStyle[color=${c.name}]`, c.class])),
              },
 -            nodes: { ...richEditorClasses.nodes, horizontalRule: "h-px bg-border my-1", callout: "gap-2 rounded-lg border border-primary/25 bg-primary/10 px-4 py-3", columns: "flex-row gap-6", column: "flex-1 min-w-0 gap-3",
-+            nodes: { ...richEditorClasses.nodes, heading: "mb-3", horizontalRule: "h-px bg-border my-1", callout: "gap-2 rounded-lg border border-primary/25 bg-primary/10 px-4 py-3", columns: "flex-row gap-6", column: "flex-1 min-w-0 gap-3",
++            nodes: { ...richEditorClasses.nodes,
++              paragraph: richEditorClasses.nodes.paragraph + " my-1",
++              heading: "mt-5 mb-3",
++              blockquote: richEditorClasses.nodes.blockquote + " my-3",
++              codeBlock: richEditorClasses.nodes.codeBlock + " my-3",
++              table: "my-3", horizontalRule: "h-px bg-border my-3", callout: "my-3 gap-2 rounded-lg border border-primary/25 bg-primary/10 px-4 py-3", columns: "flex-row gap-6", column: "flex-1 min-w-0 gap-3",
                // A toggle leaves room for its arrow; a closed body is not shown.
                toggle: "gap-1 pl-7", toggleTitle: "leading-relaxed font-medium", toggleBody: "gap-3", "toggleBody[open=false]": "hidden" },
              selectedNode: "bg-primary/10 rounded-md",
-@@ -1209,6 +1176,7 @@
+@@ -1209,6 +1182,7 @@
            bubbleMenuPlacement={open() ? "bottom" : "top"}
            bubbleMenuOffset={6}
            contentLayer={layer()}
@@ -344,7 +364,7 @@
          />
          <If when={!pointer}>
            <View testID="block-bar" role="toolbar" accessibilityLabel="Block" style={{ borderTopWidth: 1, borderColor: colors.line }}>
-@@ -1272,5 +1240,6 @@
+@@ -1272,5 +1246,6 @@
          </If>
        </View>
      </View>

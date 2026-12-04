@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// AppKit can route typing to the window during a menu item's dismissal animation,
 /// before its action runs. Hold those key events until the editor confirms its new selection.
@@ -9,9 +10,9 @@ struct InsertMenu: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(model: model) }
 
     func makeNSView(context: Context) -> NSButton {
-        let image = NSImage(systemSymbolName: "plus", accessibilityDescription: nil)!
+        let image = NSImage(systemSymbolName: "square.on.circle", accessibilityDescription: nil)!
         let button = NSButton(image: image, target: context.coordinator, action: #selector(Coordinator.open(_:)))
-        button.bezelStyle = .texturedRounded
+        button.bezelStyle = .circular
         button.setAccessibilityLabel("Insert Component")
         button.setAccessibilityRole(.menuButton)
         return button
@@ -33,12 +34,19 @@ struct InsertMenu: NSViewRepresentable {
             guard !isOpen, let window = button.window else { return }
             let session = model.editor
             let menu = NSMenu()
-            for group in ["Lists", "Insert", "Style"] {
+            let blocks = model.components.filter { component in
+                !Format.textStyles.contains { $0.rawValue == component.id }
+            }
+            for group in ["Lists", "Insert"] {
+                let components = blocks.filter { ($0.group == "Lists") == (group == "Lists") }
+                guard !components.isEmpty else { continue }
                 menu.addItem(.sectionHeader(title: group))
-                for component in model.components where component.group == group {
+                for component in components {
                     let item = menu.addItem(withTitle: component.title, action: #selector(pick(_:)), keyEquivalent: "")
                     item.target = self
                     item.representedObject = component
+                    item.image = NSImage(systemSymbolName: component.symbol, accessibilityDescription: nil)
+                    if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
                 }
             }
 
@@ -52,11 +60,24 @@ struct InsertMenu: NSViewRepresentable {
                 return
             }
 
+            var imageURL: URL?
+            if choice.id == "image" {
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = [.image]
+                panel.prompt = "Insert"
+                guard panel.runModal() == .OK, let url = panel.url else {
+                    input.finish()
+                    isOpen = false
+                    return
+                }
+                imageURL = url
+            }
+
             Task {
                 defer { isOpen = false }
                 guard model.editor === session else { return }
                 do {
-                    try await input.holdKeys { try await model.insert(choice) }
+                    try await input.holdKeys { try await model.insert(choice, imageURL: imageURL) }
                 } catch { model.failure = error.localizedDescription }
                 if model.editor === session { input.finish() }
             }
@@ -101,6 +122,25 @@ struct InsertMenu: NSViewRepresentable {
             if window.firstResponder === self { window.makeFirstResponder(previous) }
             for event in keys { window.sendEvent(event) }
             keys.removeAll()
+        }
+    }
+}
+
+private extension Editor_Contract.Component {
+    var symbol: String {
+        switch id {
+        case "quote": "text.quote"
+        case "bullet": "list.bullet"
+        case "numbered": "list.number"
+        case "todo": "checklist"
+        case "code": "chevron.left.forwardslash.chevron.right"
+        case "divider": "minus"
+        case "callout": "text.bubble"
+        case "columns": "rectangle.split.2x1"
+        case "toggle": "chevron.right"
+        case "table": "tablecells"
+        case "image": "photo"
+        default: "square.on.circle"
         }
     }
 }

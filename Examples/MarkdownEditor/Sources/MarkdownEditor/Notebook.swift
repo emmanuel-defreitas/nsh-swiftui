@@ -21,6 +21,7 @@ struct SelectionBar: View {
                     Label(label("default"), systemImage: "circle").tag(TextColor?.none)
                 }
                 .pickerStyle(.palette)
+                .labelStyle(.titleAndIcon)
             } label: {
                 Image(systemName: "paintpalette").frame(width: 28, height: 28)
             }
@@ -48,10 +49,11 @@ struct SelectionBar: View {
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(active ? tint : .primary)
                 .frame(width: 28, height: 28)
-                .background(active ? tint.opacity(0.18) : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .background(active ? tint.opacity(0.18) : .clear, in: Circle())
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .buttonBorderShape(.circle)
         .disabled(!model.allows(format.rawValue))
         .accessibilityLabel(label(format.rawValue)).help(label(format.rawValue))
         .accessibilityAddTraits(active ? .isSelected : [])

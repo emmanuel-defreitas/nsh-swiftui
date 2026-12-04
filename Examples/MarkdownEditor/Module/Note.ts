@@ -13,7 +13,7 @@ export function initialState(): RichEditorOptions {
 export function connectNote(
   editor: RichEditorSession,
   blocks: { id: string; group: string; title: string }[],
-  insert: (id: string) => void,
+  insert: (id: string, imageURL?: string, alt?: string) => void,
 ) {
   const snapshot = () => {
     const end = (editor.resolve(0) as { end: number }).end;
@@ -33,8 +33,8 @@ export function connectNote(
   cleanup(host.on<{ id: string }>("editor.save", ({ id }) => {
     host.post("editor.snapshot", { id, value: snapshot() });
   }));
-  cleanup(host.on<{ id: string; value: { id: string } }>("editor.insert", ({ id, value }) => {
-    insert(value.id);
+  cleanup(host.on<{ id: string; value: { id: string; imageURL?: string; alt?: string } }>("editor.insert", ({ id, value }) => {
+    insert(value.id, value.imageURL, value.alt);
     host.post("editor.inserted", { id, value: {} });
   }));
   host.post("editor.ready", { components: blocks.map(({ id, group, title }) => ({ id, group, title })) });

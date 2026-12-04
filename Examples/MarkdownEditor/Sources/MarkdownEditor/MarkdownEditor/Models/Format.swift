@@ -9,7 +9,7 @@ import SwiftUI
     /// A formatting action of the editor. Its raw value is the `editor.format` action the module runs and its label's key.
 enum Format: String, CaseIterable, Identifiable {
     case bold, italic, underline, strike, code, highlight
-    case h1, h2, h3, bullet, todo
+    case text, h1, h2, h3, bullet, todo
     case link
     case undo, redo
     var id: Self { self }
@@ -21,6 +21,7 @@ enum Format: String, CaseIterable, Identifiable {
             case .strike: "strikethrough"
             case .code: "chevron.left.forwardslash.chevron.right"
             case .highlight: "highlighter"
+            case .text: "text.alignleft"
             case .h1: "textformat.size.larger"
             case .h2: "textformat.size"
             case .h3: "textformat.size.smaller"
@@ -31,6 +32,17 @@ enum Format: String, CaseIterable, Identifiable {
             case .redo: "arrow.uturn.forward"
         }
     }
+    static let textStyles: [Format] = [.h1, .h2, .h3, .text]
+
+    var menuFont: Font {
+        switch self {
+        case .h1: .title.bold()
+        case .h2: .title2.weight(.semibold)
+        case .h3: .headline
+        default: .body
+        }
+    }
+
     static let marks: [Format] = [.bold, .italic, .underline, .strike, .code, .highlight]
     static let blocks: [Format] = [.h1, .h2, .h3, .bullet, .todo]
     static let history: [Format] = [.undo, .redo]
@@ -41,7 +53,7 @@ enum Format: String, CaseIterable, Identifiable {
         switch self {
             case .link: return selection.marks.contains("link")
             case _ where Format.marks.contains(self): return selection.marks.contains(rawValue)
-            case _ where Format.blocks.contains(self): return selection.block == rawValue
+            case _ where Format.blocks.contains(self) || self == .text: return selection.block == rawValue
             default: return false
         }
     }

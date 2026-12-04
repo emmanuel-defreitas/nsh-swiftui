@@ -1,7 +1,7 @@
 use nsh_base::editor::{editor, Editor, EditorApi, EditorCommand, EditorPosition, EditorSelection};
 use nsh_base::{resizable_panel, v_resizable};
 use std::time::Duration;
-use nsh_core::{element::Root, prelude::*};
+use nsh_core::{element::{LayoutAnimation, Root}, prelude::*};
 use serde_json::{json, Map, Value};
 
 #[derive(Clone, PartialEq, Props)]
@@ -73,7 +73,11 @@ fn CodeNote(props: CodeProps) -> impl IntoElement {
     });
     on_host_event("editor.format", move |request| {
         if request["action"] == "console" {
-            console_visible.set(request["value"] == "show");
+            let show = request["value"] == "show";
+            if show != console_visible.get() {
+                animate_layout(LayoutAnimation::EASE_IN_EASE_OUT);
+                console_visible.set(show);
+            }
             return;
         }
         let Some(api) = ed.api::<EditorApi>() else { return };
@@ -121,15 +125,18 @@ fn CodeNote(props: CodeProps) -> impl IntoElement {
     let code_pane = view().size_full().child(code).on_layout(|frame: &Bounds<Points>| {
         host_post("editor.codePane", json!({"height": frame.size.height.0}));
     });
-    let console = scroll().size_full().app_class("bg-[#f6f6f9] dark:bg-[#16191f]").child(
+    let console = scroll().accessibility_elements_hidden(move || !console_visible.get()).size_full().app_class("bg-[#f6f6f9] dark:bg-[#16191f]").child(
         view().px_4().py_3().gap_1()
             .child(text("Console output").app_class("text-[#101319] dark:text-[#eeeff1]").font_weight(FontWeight::SEMIBOLD).text_sm())
             .child(text(move || output.get()).app_class("font-mono text-[#101319] dark:text-[#eeeff1]").text_sm())
             .child(text(move || save_status.get()).app_class("text-[#4a840a] dark:text-[#c8f26d]").text_xs())
             .child(text(move || diagnostic.get()).app_class("text-[#3a3d43] dark:text-[#d9dde3]").text_sm()),
     );
-    v_resizable().size_full()
+    v_resizable().size_full().disabled(move || !console_visible.get())
         .handle_class("h-px bg-[#cacbcd] dark:bg-[#31343a] group-active:bg-[#91b84e]")
         .child(resizable_panel().min_size(px(100.0)).child(code_pane))
-        .child(resizable_panel().visible(move || console_visible.get()).size(px(112.0)).min_size(px(65.0)).child(console))
+        .child(resizable_panel().size(px(112.0))
+            .min_size(move || px(if console_visible.get() { 65.0 } else { 0.0 }))
+            .max_size(move || (!console_visible.get()).then_some(px(0.0)))
+            .child(console))
 }

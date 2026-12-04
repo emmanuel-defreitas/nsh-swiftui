@@ -19,6 +19,7 @@ struct FormatButton: NSViewRepresentable {
         for format in CodeLanguage.allCases {
             button.addItem(withTitle: format.title)
             guard let item = button.lastItem else { continue }
+            if #available(macOS 27, *) { item.preferredImageVisibility = .visible }
             item.representedObject = format
             item.image = Bundle.notesResources.image(forResource: "file-" + format.rawValue)
         }

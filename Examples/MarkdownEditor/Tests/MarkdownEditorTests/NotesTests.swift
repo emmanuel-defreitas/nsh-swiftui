@@ -277,6 +277,16 @@ final class NotesTests: XCTestCase {
         let second = Note()
         model.save(opening: second)
         try await waitUntil { model.library.selected == second.id && !model.components.isEmpty }
+        let image = try XCTUnwrap(model.components.first { $0.id == "image" })
+        let url = directory.appendingPathComponent("Orchard.png")
+        let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2,
+                                      bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                      colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        try XCTUnwrap(bitmap?.representation(using: .png, properties: [:])).write(to: url)
+        try await model.insert(image, imageURL: url)
+        let withImage = try await model.editor.request(Editor_Contract.markdown, .init())
+        XCTAssertTrue(withImage.markdown.contains("![Orchard]("))
+        XCTAssertTrue(withImage.markdown.contains("Orchard.png"))
         try await model.insert(try XCTUnwrap(model.components.first { $0.id == "numbered" }))
         model.select(first)
         try await waitUntil { model.library.selected == first && !model.components.isEmpty }
@@ -348,6 +358,56 @@ final class NotesTests: XCTestCase {
         let table = try XCTUnwrap(doc.content?.first { $0.type == "table" })
         let firstCell = try XCTUnwrap(table.content?.first?.content?.first)
         XCTAssertEqual(firstCell.content?.first?.content?.first?.text, "abc")
+    }
+
+    @MainActor
+    func testPaneAnimationFrames() async throws {
+        guard ProcessInfo.processInfo.environment["NSHUI_TEST_NATIVE"] == "1",
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            throw XCTSkip("Requires native rendering with motion enabled.")
+        }
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let model = try EditorView.ViewModel(file: directory.appendingPathComponent("Notes.json"))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 760, height: 520),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: EditorView(model: model))
+        window.makeKeyAndOrderFront(nil)
+        try await waitUntil { model.ready }
+        func views(_ view: NSView) -> [NSView] {
+            [view] + view.subviews.flatMap(views)
+        }
+        // Sample native frames to catch a toggle that jumps directly to its final size.
+        func checkTransition(_ axis: KeyPath<CGRect, CGFloat>, opening: Bool, toggle: () -> Void,
+                             line: UInt = #line) async throws {
+            let root = try XCTUnwrap(window.contentView)
+            var sizes = Dictionary(uniqueKeysWithValues: views(root).map {
+                (ObjectIdentifier($0), [Int($0.frame[keyPath: axis].rounded())])
+            })
+            toggle()
+            let timeout = ContinuousClock.now + .seconds(2)
+            repeat {
+                try await Task.sleep(for: .milliseconds(12))
+                for view in views(root) {
+                    let key = ObjectIdentifier(view)
+                    guard let initial = sizes[key]?.first else { continue }
+                    let current = Int(view.frame[keyPath: axis].rounded())
+                    if current != sizes[key]?.last { sizes[key]?.append(current) }
+                    let crossed = opening ? (initial == 0 && current > 60) : (initial > 60 && current == 0)
+                    if crossed, (sizes[key]?.count ?? 0) >= 3 { return }
+                }
+            } while ContinuousClock.now < timeout
+            XCTFail("Expected a pane to pass through intermediate sizes", line: line)
+        }
+        try await checkTransition(\.width, opening: false) { model.setMarkdownVisible(false) }
+        try await checkTransition(\.width, opening: true) { model.setMarkdownVisible(true) }
+        let code = try XCTUnwrap(model.library.notes.first { $0.type == .code })
+        model.select(code.id)
+        try await waitUntil { model.ready && model.codePaneHeight > 0 }
+        try await checkTransition(\.height, opening: false) { model.toggleConsole() }
+        try await checkTransition(\.height, opening: true) { model.toggleConsole() }
     }
 
     @MainActor

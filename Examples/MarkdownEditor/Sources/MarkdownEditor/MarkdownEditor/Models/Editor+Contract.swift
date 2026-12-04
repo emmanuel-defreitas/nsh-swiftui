@@ -1,3 +1,4 @@
+import Foundation
 import NSHUI
 
 enum Editor_Contract: NSHContract {
@@ -32,7 +33,11 @@ enum Editor_Contract: NSHContract {
         let id, group, title: String
     }
     struct Ready: Decodable { let components: [Component] }
-    struct Insert: Encodable { let id: String }
+    struct Insert: Encodable {
+        let id: String
+        var imageURL: URL? = nil
+        var alt: String? = nil
+    }
 
     static let ready = NSHEvent<Self, Ready>("editor.ready")
     static let insert = NSHRequest<Self, Insert, Empty>("editor.insert", reply: "editor.inserted")

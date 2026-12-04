@@ -10,26 +10,29 @@ struct FormatMenu: View {
     let model: EditorView.ViewModel
 
     var body: some View {
-        ForEach(Format.marks) { row($0) }
-        Divider()
-        ForEach(Format.blocks) { row($0) }
-        Divider()
-        row(.link)
-        Menu(label("color")) {
-            ForEach(TextColor.allCases) { color in
-                Toggle(isOn: .init(get: { model.selection?.color == color.rawValue }, set: { _ in model.color(color) })) {
-                    Label(label(color.rawValue), systemImage: "circle.fill")
-                }.tint(color.swatch)
-            }
+        Group {
+            ForEach(Format.marks) { row($0) }
             Divider()
-            Toggle(isOn: .init(get: { model.selection?.color == nil }, set: { _ in model.color(nil) })) { Text(label("default")) }
-        }
-        .disabled(!model.allows("color"))
-        Divider()
-        ForEach(Format.history) { format in
-            Button { model.format(format) } label: { Label(label(format.rawValue), systemImage: format.symbol) }
-                .disabled(!model.allows(format.rawValue))
-        }
+            ForEach(Format.blocks) { row($0) }
+            Divider()
+            row(.link)
+            Menu {
+                ForEach(TextColor.allCases) { color in
+                    Toggle(isOn: .init(get: { model.selection?.color == color.rawValue }, set: { _ in model.color(color) })) {
+                        Label(label(color.rawValue), systemImage: "circle.fill")
+                    }.labelStyle(.titleAndIcon).tint(color.swatch)
+                }
+                Divider()
+                Toggle(isOn: .init(get: { model.selection?.color == nil }, set: { _ in model.color(nil) })) { Label(label("default"), systemImage: "circle") }
+                    .labelStyle(.titleAndIcon)
+            } label: { Label(label("color"), systemImage: "paintpalette") }
+            .disabled(!model.allows("color"))
+            Divider()
+            ForEach(Format.history) { format in
+                Button { model.format(format) } label: { Label(label(format.rawValue), systemImage: format.symbol) }
+                    .disabled(!model.allows(format.rawValue))
+            }
+        }.labelStyle(.titleAndIcon)
     }
     private func row(_ format: Format) -> some View {
         Toggle(isOn: .init(get: { format.isActive(in: model.selection) }, set: { _ in model.format(format) })) {

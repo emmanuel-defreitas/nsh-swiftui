@@ -15,6 +15,7 @@ struct NotesSearchField: NSViewRepresentable {
         field.action = #selector(Coordinator.search(_:))
         field.delegate = context.coordinator
         model.searchField = field
+        DispatchQueue.main.async { field.window?.makeFirstResponder(field) }
         return field
     }
 

@@ -19,6 +19,7 @@ extension EditorView {
         private(set) var hasSelection = true
         private(set) var ready = false
         private(set) var group = FolderSelection.all
+        var findingNotes = false
         private(set) var search = ""
         var components: [Editor_Contract.Component] = []
         var failure: String?
@@ -43,11 +44,12 @@ extension EditorView {
             editor = try bundle.makeSession(arguments: note.arguments)
         }
 
-        func insert(_ component: Editor_Contract.Component) async throws {
+        func insert(_ component: Editor_Contract.Component, imageURL: URL? = nil) async throws {
             guard !busy else { throw CancellationError() }
             busy = true
             defer { busy = false; reconcile() }
-            _ = try await editor.request(Editor_Contract.insert, .init(id: component.id))
+            _ = try await editor.request(Editor_Contract.insert, .init(id: component.id, imageURL: imageURL,
+                                                                    alt: imageURL?.deletingPathExtension().lastPathComponent))
         }
 
         private func writeLibrary(_ next: NotesLibrary) throws {
@@ -366,6 +368,11 @@ extension EditorView {
             menu.autoenablesItems = false
             let item = { (title: String, edit: Editor_Contract.Edit, on: Bool) -> NSMenuItem in
                 let item = NSMenuItem(title: title, action: #selector(MenuTarget.pick(_:)), keyEquivalent: "")
+                let symbol = Format(rawValue: edit.action)?.symbol ?? (edit.value == "default" ? "circle" : "circle.fill")
+                item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+                if let color = edit.value.flatMap(TextColor.init(rawValue:)) {
+                    item.image = item.image?.withSymbolConfiguration(.init(paletteColors: [NSColor(color.swatch)]))
+                }
                 item.target = self.menuTarget
                 item.representedObject = edit
                 item.isEnabled = point.selection.available.contains(edit.action)
@@ -382,6 +389,7 @@ extension EditorView {
             colors.addItem(.separator())
             colors.addItem(item(label("default"), .init(action: "color", value: "default"), selection?.color == nil))
             let colorItem = NSMenuItem(title: label("color"), action: nil, keyEquivalent: "")
+            colorItem.image = NSImage(systemSymbolName: "paintpalette", accessibilityDescription: nil)
             colorItem.submenu = colors
             colorItem.isEnabled = point.selection.available.contains("color")
             menu.addItem(colorItem)
