@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct NotesToolbar: CustomizableToolbarContent {
     let model: EditorView.ViewModel
@@ -25,7 +26,18 @@ struct NotesToolbar: CustomizableToolbarContent {
                         CanvasFillPicker(model: model).id(note.id)
                     }
                 }
-                ToolbarItem(id: "canvas.insert") { CanvasInsertMenu(model: model).id(note.id) }
+                ToolbarItem(id: "canvas.insert") {
+                    ControlGroup {
+                        Button("Add Sticky Note", systemImage: "note.text.badge.plus") {
+                            model.canvasCommand("sticky", value: "")
+                        }.help("Add Sticky Note")
+                        Button("Add Text Annotation", systemImage: "text.bubble") {
+                            model.canvasCommand("text", value: "")
+                        }.help("Add Text Annotation")
+                    }
+                    .id(note.id)
+                    .disabled(!model.ready || model.busy)
+                }
             }
                 // markdown tools
             if note.type == .note {
@@ -38,6 +50,7 @@ struct NotesToolbar: CustomizableToolbarContent {
                             .disabled(!model.allows("link")).help("Add Link (⌘K)")
                         Button { model.format(.highlight) } label: { Label("Highlight", systemImage: "highlighter") }
                             .disabled(!model.allows("highlight")).help("Highlight selection")
+                        insertButton("callout", title: "Annotation", symbol: "text.bubble")
                         InsertMenu(model: model).help("Insert component").disabled(model.components.isEmpty || model.busy)
                     }
                 }
@@ -52,32 +65,27 @@ struct NotesToolbar: CustomizableToolbarContent {
         }
 
 
-        if let note = model.activeNote, !note.plainText.isEmpty {
-            ToolbarItem(id: "share") {
-                ShareLink(item: note.plainText, subject: Text(note.title)) { Label("Share Note", systemImage: "square.and.arrow.up") }
-            }
-        }
-        ToolbarItem(id: "more") {
+        ToolbarItem(id: "more", placement: .primaryAction) {
             Menu {
-                Button("New Code Note", systemImage: "chevron.left.forwardslash.chevron.right") { model.create(language: .rust) }
-                    .disabled(!model.canCreate)
-                Button("New Canvas", systemImage: "pencil.and.scribble") { model.create(language: .canvas) }
-                    .disabled(!model.canCreate)
                 if let note = model.activeNote {
-                    Divider()
-                    if note.deletedAt == nil {
-                        Menu("Move to Folder") {
-                            Button("Notes") { model.move(to: nil) }
-                            ForEach(model.library.folders) { folder in
-                                Button(folder.name) { model.move(to: folder.id) }
-                            }
+                    Button("Save Note", systemImage: "square.and.arrow.down") { model.save() }
+                        .disabled(note.deletedAt != nil)
+                    Button("Export…", systemImage: "arrow.down.doc") { model.exportNote() }
+                    if note.type == .canvas {
+                        ShareLink(item: CanvasFile(title: note.title, document: note.content?.document ?? "[]"),
+                                  preview: SharePreview(note.title)) {
+                            Label("Share…", systemImage: "square.and.arrow.up")
                         }
-                        Button("Move to Recently Deleted", systemImage: "trash") { model.toggleTrash() }
                     } else {
-                        Button("Restore Note", systemImage: "arrow.uturn.backward") { model.toggleTrash() }
+                        ShareLink(item: note.plainText, subject: Text(note.title)) {
+                            Label("Share…", systemImage: "square.and.arrow.up")
+                        }
+                        .disabled(note.plainText.isEmpty)
                     }
                 }
-            } label: { Label("More", systemImage: "ellipsis.circle") }.help("More actions")
+            } label: { Label("Document Actions", systemImage: "ellipsis.circle") }
+            .help("Save, export, or share this document")
+            .disabled(model.activeNote == nil || !model.ready || model.busy)
         }
     }
 
@@ -157,28 +165,12 @@ private struct CanvasFillPicker: View {
     }
 }
 
-private struct CanvasInsertMenu: View {
-    let model: EditorView.ViewModel
-    @State private var sticky = false
-    @State private var showingText = false
-    @State private var text = ""
+private struct CanvasFile: Transferable {
+    let title: String
+    let document: String
 
-    var body: some View {
-        Menu {
-            Button("Text Box", systemImage: "textformat") { compose(sticky: false) }
-            Button("Sticky Note", systemImage: "note") { compose(sticky: true) }
-        } label: { Label("Insert", systemImage: "plus.square.on.square") }
-        .alert(sticky ? "Insert Sticky Note" : "Insert Text Box", isPresented: $showingText) {
-            TextField("Text", text: $text)
-            Button("Cancel", role: .cancel) {}
-            Button("Insert") { model.canvasCommand(sticky ? "sticky" : "text", value: text) }
-                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-    }
-
-    private func compose(sticky: Bool) {
-        self.sticky = sticky
-        text = ""
-        showingText = true
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .json) { Data($0.document.utf8) }
+            .suggestedFileName { $0.title + ".json" }
     }
 }

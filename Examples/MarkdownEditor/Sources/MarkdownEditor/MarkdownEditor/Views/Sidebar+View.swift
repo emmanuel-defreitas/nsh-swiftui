@@ -118,7 +118,8 @@ struct NoteList: View {
                     Button("New Note", systemImage: "note.text") { model.create(language: nil) }
                     Button("New Canvas", systemImage: "pencil.and.scribble") { model.create(language: .canvas) }
                     Button("New Code Note", systemImage: "chevron.left.forwardslash.chevron.right") { model.create(language: .rust) }
-                } label: { Label("Create Document", systemImage: "plus") }
+                } label: { Label("New Note", systemImage: "square.and.pencil") }
+                primaryAction: { model.create(language: nil) }
 
                 .disabled(!model.canCreate)
                 .help("Create a note, canvas, or code document")
@@ -158,6 +159,19 @@ struct NoteList: View {
         }
         .padding(.vertical, 5)
         .tag(note.id)
+        .contextMenu {
+            if note.deletedAt == nil {
+                Menu("Move to Folder") {
+                    Button("Notes") { model.move(note.id, to: nil) }
+                    ForEach(model.library.folders) { folder in
+                        Button(folder.name) { model.move(note.id, to: folder.id) }
+                    }
+                }
+                Button("Move to Recently Deleted", systemImage: "trash") { model.toggleTrash(note.id) }
+            } else {
+                Button("Restore Note", systemImage: "arrow.uturn.backward") { model.toggleTrash(note.id) }
+            }
+        }
     }
 
     private func heading(count: Int) -> some View {

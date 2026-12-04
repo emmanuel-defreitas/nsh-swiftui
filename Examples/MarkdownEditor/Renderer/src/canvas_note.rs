@@ -39,6 +39,7 @@ enum Kind {
     Rectangle,
     Circle,
     Diamond,
+    NshLogo,
     Sticky,
     Text,
 }
@@ -52,6 +53,9 @@ impl Object {
             height: h,
             ..
         } = *self;
+        if self.kind == Kind::NshLogo {
+            return self.paint_logo(p);
+        }
         let bounds = Bounds::new(
             Point::new(Points(x), Points(y)),
             Size::new(Points(w), Points(h)),
@@ -104,6 +108,46 @@ impl Object {
             p = p.fill_text_max_width(line, x + 10., baseline, Points((w - 20.).max(1.)));
         }
         p
+    }
+
+    // Geometry from the pinned NSH gallery logo, in its original 128-point view box.
+    fn paint_logo(&self, p: Painter) -> Painter {
+        use std::f32::consts::{PI, TAU};
+        let side = self.width.min(self.height);
+        let mut p = p
+            .save()
+            .translate(
+                self.x + (self.width - side) / 2.,
+                self.y + (self.height - side) / 2.,
+            )
+            .scale(side / 128., side / 128.)
+            .line_cap(LineCap::Round);
+        let arch = |p: Painter| {
+            p.begin_path()
+                .move_to(30., 100.)
+                .line_to(30., 58.)
+                .arc(64., 58., 34., Radians(PI), Radians(TAU))
+                .line_to(98., 100.)
+        };
+        if self.border > 0. {
+            p = arch(p)
+                .stroke_color(rgb(0x55800c))
+                .line_width(15. + 2. * self.border)
+                .stroke();
+        }
+        p = arch(p)
+            .stroke_color(rgb(self.fill))
+            .line_width(15.)
+            .stroke();
+        p.begin_path()
+            .arc(64., 76., 11., Radians(0.), Radians(TAU))
+            .fill_color(rgb(if dark() { 0xc9ced4 } else { 0x1b1e24 }))
+            .fill()
+            .begin_path()
+            .arc(60.4, 72., 2.1, Radians(0.), Radians(TAU))
+            .fill_color(rgb(0xffffff))
+            .fill()
+            .restore()
     }
 
     fn ink(&self) -> u32 {
@@ -398,20 +442,13 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                 }
             }
             "shape" | "sticky" | "text" => {
-                let kind = match (action, value) {
-                    ("shape", "rectangle") => Kind::Rectangle,
-                    ("shape", "circle") => Kind::Circle,
-                    ("shape", "diamond") => Kind::Diamond,
-                    ("sticky", _) => Kind::Sticky,
-                    ("text", _) => Kind::Text,
+                let (kind, w, h, fill) = match (action, value) {
+                    ("shape", "rectangle") => (Kind::Rectangle, 146., 92., 0x74c5eb),
+                    ("shape", "circle") => (Kind::Circle, 98., 98., 0xb6d987),
+                    ("shape", "diamond") => (Kind::Diamond, 120., 90., 0xceb7f4),
+                    ("sticky", _) => (Kind::Sticky, 172., 112., 0xffe696),
+                    ("text", _) => (Kind::Text, 220., 54., 0),
                     _ => return,
-                };
-                let (w, h, fill) = match kind {
-                    Kind::Rectangle => (146., 92., 0x74c5eb),
-                    Kind::Circle => (98., 98., 0xb6d987),
-                    Kind::Diamond => (120., 90., 0xceb7f4),
-                    Kind::Sticky => (172., 112., 0xffe696),
-                    Kind::Text => (220., 54., 0),
                 };
                 let shift = (items.get().len() % 5) as f32 * 16.;
                 let [width, height] = size.get();
@@ -436,8 +473,12 @@ fn CanvasNote(props: CanvasProps) -> impl IntoElement {
                         text,
                     }))
                 });
-                selected.set(Some(items.get().len() - 1));
+                let index = items.get().len() - 1;
+                selected.set(Some(index));
                 finish();
+                if matches!(kind, Kind::Sticky | Kind::Text) && value.is_empty() {
+                    editing.set(Some(index));
+                }
             }
             _ => {}
         }

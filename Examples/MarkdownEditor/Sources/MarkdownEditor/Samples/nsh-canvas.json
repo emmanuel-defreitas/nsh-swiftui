@@ -1,0 +1,32 @@
+[
+  {
+    "kind": "nshlogo",
+    "x": 26,
+    "y": 14,
+    "width": 168,
+    "height": 168,
+    "fill": 11130431,
+    "border": 2.5,
+    "text": ""
+  },
+  {
+    "kind": "text",
+    "x": 38,
+    "y": 185,
+    "width": 320,
+    "height": 42,
+    "fill": 0,
+    "border": 0,
+    "text": "NSH Canvas"
+  },
+  {
+    "kind": "text",
+    "x": 38,
+    "y": 235,
+    "width": 320,
+    "height": 72,
+    "fill": 0,
+    "border": 0,
+    "text": "This is the Canvas component\nfrom the NSH library, drawn in Rust."
+  }
+]

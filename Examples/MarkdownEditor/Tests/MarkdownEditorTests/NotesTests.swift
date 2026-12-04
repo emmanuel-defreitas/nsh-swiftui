@@ -150,10 +150,26 @@ final class NotesTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(samples.first { $0.language == nil }).plainText.count, 2800)
         XCTAssertGreaterThan(try XCTUnwrap(samples.first { $0.language == .javascript }).plainText.components(separatedBy: "\n").count, 60)
         let drawing = try XCTUnwrap(samples.first { $0.language == .canvas })
-        XCTAssertEqual(drawing.title, "The orchard plan")
+        XCTAssertEqual(drawing.title, "NSH Canvas")
         library.notes.removeAll { $0.id == drawing.id }
         try library.write(to: file)
         XCTAssertEqual(try NotesLibrary.open(at: file).notes.map(\.id), library.notes.map(\.id))
+    }
+
+    func testExistingLibraryGetsCanvasExampleOnce() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let edited = Note(language: .canvas)
+        let old = NotesLibrary(notes: [edited], selected: edited.id)
+        var archive = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(old)) as? [String: Any])
+        archive["installedSamples"] = true
+        archive.removeValue(forKey: "installedCanvasExample")
+        try JSONSerialization.data(withJSONObject: archive).write(to: file)
+        let upgraded = try NotesLibrary.open(at: file)
+        XCTAssertEqual(upgraded.selected, edited.id)
+        XCTAssertEqual(upgraded.notes.map(\.id).first, edited.id)
+        XCTAssertEqual(upgraded.notes.map(\.title), [edited.title, "NSH Canvas"])
+        XCTAssertEqual(try NotesLibrary.open(at: file).notes.map(\.id), upgraded.notes.map(\.id))
     }
 
     @MainActor
@@ -181,6 +197,9 @@ final class NotesTests: XCTestCase {
             let array = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(value.document.utf8)) as? [Any])
             return array.compactMap { $0 as? [String: Any] }
         }
+        let original = try await objects()
+        XCTAssertTrue(original.contains { $0["kind"] as? String == "nshlogo" })
+        XCTAssertTrue(original.contains { ($0["text"] as? String)?.contains("NSH library, drawn in Rust") == true })
         model.canvasCommand("shape", value: "diamond")
         model.canvasCommand("border", value: "thick")
         model.canvasCommand("fill", value: "ed7645")
@@ -196,6 +215,11 @@ final class NotesTests: XCTestCase {
         model.format(.redo)
         let redone = try await objects()
         XCTAssertEqual(redone.last?["text"] as? String, "Rain on Monday")
+        model.canvasCommand("text", value: "")
+        try await waitUntil { window.firstResponder is NSTextView }
+        let input = try XCTUnwrap(window.firstResponder as? NSTextView)
+        input.insertText("A canvas annotation", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try await waitUntil { model.activeNote?.content?.document.contains("A canvas annotation") == true }
         model.create(language: nil)
         try await waitUntil { model.ready && !model.busy && model.activeNote?.arguments.kind == "rich" }
         XCTAssertTrue(model.group.includes(try XCTUnwrap(model.activeNote)))
@@ -222,6 +246,8 @@ final class NotesTests: XCTestCase {
         let model = try EditorView.ViewModel(file: file)
         mount(model)
         try await waitUntil { !model.components.isEmpty }
+        let exported = try await model.editor.request(Editor_Contract.markdown, .init())
+        XCTAssertTrue(exported.markdown.contains("# The pocket orchard"))
         let originalCount = model.library.notes.count
         let first = model.library.selected
         try await model.insert(try XCTUnwrap(model.components.first { $0.id == "table" }))

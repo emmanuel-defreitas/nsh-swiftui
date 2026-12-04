@@ -27,6 +27,9 @@ export function connectNote(
     };
   };
   editor.on("update", () => host.post("editor.changed", snapshot()));
+  cleanup(host.on<{ id: string }>("editor.exportMarkdown", ({ id }) => {
+    host.post("editor.markdown", { id, value: { markdown: editor.getMarkdown() } });
+  }));
   cleanup(host.on<{ id: string }>("editor.save", ({ id }) => {
     host.post("editor.snapshot", { id, value: snapshot() });
   }));

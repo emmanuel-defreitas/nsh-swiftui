@@ -14,6 +14,7 @@
       "editor.selection",
       "editor.contextmenu",
       "editor.snapshot",
+      "editor.markdown",
       "editor.fileCommand",
       "editor.openLink"
     ]

@@ -96,6 +96,7 @@ struct NotesLibrary: Codable {
     var selected: UUID
     var folders: [NoteFolder]
     private var installedSamples = false
+    private var installedCanvasExample = false
 
     init(notes: [Note], selected: UUID, folders: [NoteFolder] = []) {
         self.notes = notes
@@ -108,6 +109,7 @@ struct NotesLibrary: Codable {
         notes = try data.decode([Note].self, forKey: .notes)
         selected = try data.decode(UUID.self, forKey: .selected)
         installedSamples = try data.decodeIfPresent(Bool.self, forKey: .installedSamples) ?? false
+        installedCanvasExample = try data.decodeIfPresent(Bool.self, forKey: .installedCanvasExample) ?? false
         folders = try data.decodeIfPresent([NoteFolder].self, forKey: .folders) ?? []
     }
 
@@ -131,34 +133,37 @@ struct NotesLibrary: Codable {
         } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
             library = Self(notes: [], selected: UUID())
         }
-        if !library.installedSamples {
+        if !library.installedSamples || !library.installedCanvasExample {
             let folder = library.folders.first { $0.name == "Examples" } ?? NoteFolder(id: UUID(), name: "Examples")
-            let samples = try sampleDocuments(in: folder.id)
-            if library.notes.isEmpty { library.selected = samples[0].id }
+            var samples: [Note] = []
+            if !library.installedSamples {
+                samples.append(try sample("field-guide", "json", nil, "The pocket orchard",
+                                          "Field notes from a courtyard orchard.", in: folder.id))
+                samples.append(try sample("harvest", "js", .javascript, "// The pocket orchard harvest ledger",
+                                          "Turn a season of picking records into a market report.", in: folder.id))
+            }
+            if !library.installedCanvasExample {
+                samples.append(try sample("nsh-canvas", "json", .canvas, "NSH Canvas", "3 items", in: folder.id))
+            }
+            if library.notes.isEmpty, let first = samples.first { library.selected = first.id }
             if !library.folders.contains(where: { $0.id == folder.id }) { library.folders.append(folder) }
             library.notes.append(contentsOf: samples)
             library.installedSamples = true
+            library.installedCanvasExample = true
             try library.write(to: file)
         }
         return library
     }
 
-    private static func sampleDocuments(in folder: UUID) throws -> [Note] {
-        func sample(_ name: String, _ ext: String, _ language: CodeLanguage?,
-                    _ title: String, _ preview: String) throws -> Note {
-            guard let url = Bundle.notesResources.url(forResource: name, withExtension: ext, subdirectory: "Samples") else {
-                throw CocoaError(.fileNoSuchFile)
-            }
-            var note = Note(folderID: folder, language: language)
-            let cursor = language == nil ? #"{"type":"text","anchor":1,"head":1}"# : ""
-            note.content = .init(document: try String(contentsOf: url, encoding: .utf8), cursor: cursor, title: title, preview: preview)
-            return note
+    private static func sample(_ name: String, _ ext: String, _ language: CodeLanguage?,
+                               _ title: String, _ preview: String, in folder: UUID) throws -> Note {
+        guard let url = Bundle.notesResources.url(forResource: name, withExtension: ext, subdirectory: "Samples") else {
+            throw CocoaError(.fileNoSuchFile)
         }
-        return try [
-            sample("field-guide", "json", nil, "The pocket orchard", "Field notes from a courtyard orchard."),
-            sample("harvest", "js", .javascript, "// The pocket orchard harvest ledger", "Turn a season of picking records into a market report."),
-            sample("orchard-board", "json", .canvas, "The orchard plan", "13 items"),
-        ]
+        var note = Note(folderID: folder, language: language)
+        let cursor = language == nil ? #"{"type":"text","anchor":1,"head":1}"# : ""
+        note.content = .init(document: try String(contentsOf: url, encoding: .utf8), cursor: cursor, title: title, preview: preview)
+        return note
     }
 
     func write(to file: URL) throws {

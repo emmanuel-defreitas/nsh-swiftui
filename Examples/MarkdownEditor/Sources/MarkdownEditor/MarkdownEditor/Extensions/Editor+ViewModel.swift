@@ -1,5 +1,6 @@
 import SwiftUI
 import NSHUI
+import UniformTypeIdentifiers
 
 extension EditorView {
     @MainActor
@@ -148,9 +149,9 @@ extension EditorView {
             if persist(next) { setGroup(.folder(folder.id)) }
         }
 
-        func move(to folder: UUID?) { editNote { $0.folderID = folder } }
+        func move(_ id: UUID? = nil, to folder: UUID?) { editNote(id) { $0.folderID = folder } }
 
-        func toggleTrash() { editNote { $0.deletedAt = $0.deletedAt == nil ? Date() : nil } }
+        func toggleTrash(_ id: UUID? = nil) { editNote(id) { $0.deletedAt = $0.deletedAt == nil ? Date() : nil } }
 
         func setLanguage(_ language: CodeLanguage) {
             guard let note = activeNote, let current = note.language, current != language,
@@ -159,7 +160,7 @@ extension EditorView {
                 transition(to: note, format: language)
                 return
             }
-            if editNote({ $0.language = language }) { send(.init(action: "language", value: language.rawValue)) }
+            if editNote(note.id, { $0.language = language }) { send(.init(action: "language", value: language.rawValue)) }
         }
 
         func canvasCommand(_ action: String, value: String) {
@@ -185,8 +186,8 @@ extension EditorView {
         }
 
         @discardableResult
-        private func editNote(_ edit: (inout Note) -> Void) -> Bool {
-            guard !busy, hasSelection, let index = library.notes.firstIndex(where: { $0.id == library.selected }) else { return false }
+        private func editNote(_ id: UUID?, _ edit: (inout Note) -> Void) -> Bool {
+            guard !busy, let target = id ?? activeNote?.id, let index = library.notes.firstIndex(where: { $0.id == target }) else { return false }
             var next = library
             edit(&next.notes[index])
             guard persist(next) else { return false }
@@ -201,6 +202,36 @@ extension EditorView {
         }
 
         func save(opening next: Note? = nil) { transition(to: next) }
+
+        func exportNote() {
+            guard ready, !busy, let note = activeNote, let window = menuAnchor?.window else { return }
+            let session = editor
+            Task {
+                do {
+                    let contents: String
+                    let ext: String
+                    if note.type == .note {
+                        contents = try await session.request(Editor_Contract.markdown, .init()).markdown
+                        ext = "md"
+                    } else {
+                        contents = try await session.request(Editor_Contract.save, .init()).document
+                        switch note.language {
+                        case .rust: ext = "rs"
+                        case .python: ext = "py"
+                        case .javascript: ext = "js"
+                        case .swift: ext = "swift"
+                        default: ext = "json"
+                        }
+                    }
+                    let panel = NSSavePanel()
+                    panel.allowedContentTypes = [UTType(filenameExtension: ext) ?? .data]
+                    let name = note.title.replacingOccurrences(of: "/", with: "-")
+                    panel.nameFieldStringValue = name + "." + ext
+                    guard await panel.beginSheetModal(for: window) == .OK, let url = panel.url else { return }
+                    try contents.write(to: url, atomically: true, encoding: .utf8)
+                } catch { failure = error.localizedDescription }
+            }
+        }
 
         // Flush the outgoing pane before swapping notes or showing an empty folder.
         private func transition(to next: Note?, close: Bool = false, focusEditor: Bool = true, format: CodeLanguage? = nil) {

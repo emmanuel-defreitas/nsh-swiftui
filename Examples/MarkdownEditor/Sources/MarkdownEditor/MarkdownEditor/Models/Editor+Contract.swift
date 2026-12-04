@@ -34,6 +34,8 @@ enum Editor_Contract: NSHContract {
     static let insert = NSHRequest<Self, Insert, Empty>("editor.insert", reply: "editor.inserted")
     static let format = NSHCommand<Self, Edit>("editor.format")
     static let changed = NSHEvent<Self, Snapshot>("editor.changed")
+    struct Markdown: Decodable, Sendable { let markdown: String }
+    static let markdown = NSHRequest<Self, Empty, Markdown>("editor.exportMarkdown", reply: "editor.markdown")
     static let save = NSHRequest<Self, Empty, Snapshot>("editor.save", reply: "editor.snapshot")
     static let selection = NSHEvent<Self, SelectionChange>("editor.selection")
     static let contextMenu = NSHEvent<Self, ContextClick>("editor.contextmenu")
